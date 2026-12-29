@@ -503,7 +503,7 @@ void main() {
   // 保留漏斗脚下内圈光纹，由内而外亮度逐层递减（参考 003-圣诞树）
   if (kind == 0 || kind == 13 || kind == 14 || kind == 7 || kind == 17 || (kind == 10 && position.y < 0.35)) {
     float dist = length(position.xz);
-    float radialTier = mix(1.24, 0.24, smoothstep(3.4, 14.8, dist));
+    float radialTier = mix(1.38, 0.30, smoothstep(3.4, 15.2, dist));
     float rippleBand = 0.86 + 0.14 * cos(dist * 2.15);
     float outer = smoothstep(6.5, 13.0, dist);
     float foreground = smoothstep(0.35, 1.0, -clip.y / max(clip.w, 0.1));
@@ -1296,6 +1296,13 @@ export class TreeParticles {
       return rings.length - 1;
     };
 
+    const pickGalaxyRole = (r, a, gen) => {
+      const swirl = Math.sin(a * 2.0 + r * 0.48);
+      if (swirl > 0.25) return gen.rand() < 0.62 ? 0 : 4;
+      if (swirl < -0.25) return gen.rand() < 0.56 ? 2 : (gen.rand() < 0.72 ? 1 : 3);
+      return r < 5.5 ? gen.pick([0, 4, 2, 1]) : gen.pick([0, 2, 4, 1, 3]);
+    };
+
     for (let i = 0; i < n(52000); i++) {
       const base = rings[pickRing()];
       const a = rng.between(0, TAU);
@@ -1305,7 +1312,7 @@ export class TreeParticles {
         0.04 * Math.sin(7 * a - base) +
         rng.normal(0, 0.12 + base * 0.018);
       const edge = smooth((r - 10.5) / 6.5);
-      const role = r < 5.5 ? rng.pick([0, 4, 1, 2]) : rng.pick([0, 1, 2, 3, 4]);
+      const role = pickGalaxyRole(r, a, rng);
       const gain = r < 5.5
         ? rng.between(0.54, 1.02)
         : (r < 10.5 ? rng.between(0.32, 0.72) : rng.between(0.14, 0.36) * (1 - edge));
@@ -1318,7 +1325,7 @@ export class TreeParticles {
       const a = rng.between(0, TAU);
       const edge = smooth((r - 10.5) / 6.5);
       const tRing = clamp((r - 2.4) / 14.2, 0, 1);
-      const role = r < 5.5 ? rng.pick([0, 4, 1, 2]) : rng.pick([0, 1, 2, 3, 4]);
+      const role = pickGalaxyRole(r, a, rng);
       const gain = rng.between(0.24, 0.64) * (1.22 - 0.78 * tRing) * (1 - edge * 0.65);
       r += 0.10 * Math.pow(Math.max(0, r - 10), 2);
       add(r * Math.cos(a), rng.normal(0.01, 0.05), r * Math.sin(a), role, gain, 0.18, rng.between(0.042, 0.090), 0);
@@ -1331,7 +1338,9 @@ export class TreeParticles {
       const tRing = clamp((r - 2.4) / 14.2, 0, 1);
       const f = rng.between(0.26, 0.76) * (1.18 - 0.76 * tRing) * (1 - smooth((r - 10.5) / 6.5) * 0.65);
       r += 0.10 * Math.pow(Math.max(0, r - 10), 2);
-      const role = arm % 2 === 0 ? 0 : 1;
+      const role = arm % 2 === 0
+        ? (rng.rand() < 0.72 ? 0 : 4)
+        : (rng.rand() < 0.58 ? 2 : (rng.rand() < 0.72 ? 1 : 3));
       add(r * Math.cos(a), rng.normal(0.04, 0.035), r * Math.sin(a), role, f, 0.20, rng.between(0.046, 0.095), 0);
     }
 
@@ -1340,7 +1349,7 @@ export class TreeParticles {
       const a = rng.between(0, TAU);
       const fade = 1 - smooth((r - 10.0) / 6.2);
       r += 0.10 * Math.pow(Math.max(0, r - 10), 2);
-      const role = rng.pick([4, 0, 1, 3]);
+      const role = rng.pick([0, 2, 4, 1, 3]);
       add(r * Math.cos(a), rng.between(0.03, 0.12), r * Math.sin(a), role, 0.76 * fade, 0.2, rng.between(0.085, 0.175), 7);
     }
 
@@ -1348,7 +1357,7 @@ export class TreeParticles {
       const r = Math.sqrt(extra.between(4.5 * 4.5, 16.5 * 16.5));
       const a = extra.between(0, TAU);
       const gain = extra.between(0.26, 0.62) * (1 - smooth((r - 9.8) / 6.5));
-      const role = extra.pick([4, 2, 1, 3]);
+      const role = extra.pick([0, 2, 4, 1, 3]);
       add(r * Math.cos(a), extra.between(0.025, 0.10), r * Math.sin(a), role, gain, 0.2, extra.between(0.085, 0.165), 13, 0, extra);
     }
 
@@ -1357,7 +1366,7 @@ export class TreeParticles {
       const a = extra.between(0, TAU);
       const y = -Math.log(Math.max(1e-7, extra.rand())) + 0.08;
       const fade = (1 - smooth((r - 10) / 11)) * Math.exp(-y * 0.18);
-      const role = extra.pick([0, 2, 1, 3]);
+      const role = extra.pick([0, 2, 4, 1, 3]);
       add(r * Math.cos(a), y, r * Math.sin(a), role, fade * extra.between(0.22, 0.52), 0.15, extra.between(0.075, 0.155), 14, extra.between(0.2, 0.65), extra);
     }
 
@@ -1502,7 +1511,7 @@ export class TreeParticles {
       const a = rng.between(0, TAU);
       const waistGlow = 1.0 - smooth(Math.abs(y - HG_WAIST_Y) / 1.60);
       const rimGlow = smooth((Math.abs(y - HG_WAIST_Y) - 2.90) / 1.35);
-      const role = y > HG_WAIST_Y ? rng.pick([2, 1, 4, 3]) : rng.pick([0, 4, 2, 1]);
+      const role = y > HG_WAIST_Y ? rng.pick([2, 1, 4, 3]) : rng.pick([0, 4, 2, 1, 3]);
       const gain = rng.between(0.42, 0.90) * (0.76 + 0.56 * waistGlow + 0.34 * rimGlow);
       add(r * Math.cos(a), y, r * Math.sin(a), role, gain, 0.34 + 0.52 * waistGlow, rng.between(0.028, 0.058), 1);
     }
@@ -1524,7 +1533,7 @@ export class TreeParticles {
         const y = rng.between(0.63, 9.05);
         const r = hourglassRadius(y) + rng.normal(0, 0.005);
         const a = aBase + rng.normal(0, 0.005);
-        const role = k % 6 === 0 ? 4 : (y > HG_WAIST_Y ? 2 : 0);
+        const role = k % 6 === 0 ? 4 : (k % 3 === 0 ? 3 : (y > HG_WAIST_Y ? 2 : 0));
         add(r * Math.cos(a), y, r * Math.sin(a), role, rng.between(0.76, 1.26), 0.82, rng.between(0.028, 0.056), 2);
       }
     }
@@ -1536,7 +1545,7 @@ export class TreeParticles {
         const y = lerpOr(0.68, 9.00, t) + rng.normal(0, 0.007);
         const r = hourglassRadius(y) + 0.004 + rng.normal(0, 0.004);
         const a = dir * t * TAU * 1.25 + (dir > 0 ? 0 : Math.PI * 0.5) + rng.normal(0, 0.005);
-        const role = dir > 0 ? (y > HG_WAIST_Y ? 4 : 0) : 2;
+        const role = dir > 0 ? (y > HG_WAIST_Y ? 4 : 0) : (y > HG_WAIST_Y ? 2 : 3);
         add(r * Math.cos(a), y, r * Math.sin(a), role, rng.between(0.72, 1.18), 0.78, rng.between(0.026, 0.052), 2);
       }
     }
