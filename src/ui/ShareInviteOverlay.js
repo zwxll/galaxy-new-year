@@ -87,8 +87,6 @@ export class ShareInviteOverlay {
     this.meta = getCountdownMeta(this.blessing?.age);
 
     this.recipientEl = this._q('#invite-to-text');
-    this.cardPrevYearEl = this._q('#invite-card-prev-year');
-    this.cardNextYearEl = this._q('#invite-card-next-year');
     this.acceptBtn = this._q('#btn-invite-accept');
     this.envelopeBtn = this._q('#invite-envelope-trigger');
     this.dateEl = this._q('#countdown-date');
@@ -199,12 +197,6 @@ export class ShareInviteOverlay {
 
     if (this.recipientEl) {
       this.recipientEl.textContent = formatInviteCardSubtitle(this.blessing?.to, this.meta.targetYear);
-    }
-    if (this.cardPrevYearEl) {
-      this.cardPrevYearEl.textContent = String(this.meta.prevYear);
-    }
-    if (this.cardNextYearEl) {
-      this.cardNextYearEl.textContent = String(this.meta.targetYear);
     }
     if (this.dateEl) this.dateEl.textContent = this.meta.eveDate;
     if (this.captionEl) this.captionEl.textContent = this.meta.eveCaption;

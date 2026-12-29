@@ -88,8 +88,6 @@ test('getCountdownMeta returns 2026 lunar eve metadata for 2027 and dynamic week
 
 test('ShareInviteOverlay renders greeting card and flips only the changed seconds ones digit until midnight', () => {
   const recipientEl = makeEl();
-  const prevYearEl = makeEl();
-  const nextYearEl = makeEl();
   const acceptBtn = makeEl();
   const envelopeBtn = makeEl();
   const dateEl = makeEl();
@@ -99,8 +97,6 @@ test('ShareInviteOverlay renders greeting card and flips only the changed second
   const secondsCard = makeFlipCard('55');
   const map = {
     '#invite-to-text': recipientEl,
-    '#invite-card-prev-year': prevYearEl,
-    '#invite-card-next-year': nextYearEl,
     '#btn-invite-accept': acceptBtn,
     '#invite-envelope-trigger': envelopeBtn,
     '#countdown-date': dateEl,
@@ -158,8 +154,6 @@ test('ShareInviteOverlay renders greeting card and flips only the changed second
   assert.equal(root.classList.contains('is-envelope'), true);
   assert.equal(body.classList.contains('invite-active'), true);
   assert.equal(recipientEl.textContent, 'TO: 小星 · 2027 新年快乐');
-  assert.equal(prevYearEl.textContent, '2026');
-  assert.equal(nextYearEl.textContent, '2027');
   assert.equal(captionEl.textContent, '--2026 杀青快乐--');
 
   acceptBtn.click();

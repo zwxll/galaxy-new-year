@@ -1571,9 +1571,9 @@ body.invite-active .brand-mark {
   padding: 22px 18px 20px;
   border-radius: 22px;
   border: 1px solid rgba(248, 218, 148, 0.34);
-  background: linear-gradient(180deg, rgba(6, 12, 14, 0.90) 0%, rgba(3, 6, 8, 0.94) 100%);
+  background: linear-gradient(180deg, rgba(2, 4, 6, 0.96) 0%, rgba(1, 3, 5, 0.98) 100%);
   box-shadow:
-    0 24px 60px rgba(0, 0, 0, 0.68),
+    0 24px 60px rgba(0, 0, 0, 0.72),
     0 0 36px rgba(32, 118, 86, 0.20),
     0 0 0 1px rgba(255, 240, 200, 0.08);
   animation: inviteFloat 4.2s ease-in-out infinite;
@@ -1625,14 +1625,26 @@ body.invite-active .brand-mark {
 }
 
 .greeting-card-art-btn {
+  position: relative;
   appearance: none;
   border: 0;
   padding: 0;
   width: 100%;
-  background: transparent;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #020406;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: transform 0.24s ease;
+}
+
+.greeting-card-art-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 50% 48%, transparent 56%, rgba(2, 4, 6, 0.88) 100%);
+  pointer-events: none;
 }
 
 .greeting-card-art-btn:hover {
@@ -1645,10 +1657,13 @@ body.invite-active .brand-mark {
   border-radius: 14px;
 }
 
-.greeting-card-svg {
+.greeting-card-img {
   display: block;
   width: 100%;
-  height: auto;
+  aspect-ratio: 480 / 430;
+  object-fit: cover;
+  object-position: center 46%;
+  border-radius: 14px;
 }
 
 @keyframes inviteFloat {
