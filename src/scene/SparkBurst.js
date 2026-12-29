@@ -43,7 +43,7 @@ void main() {
   float rays = exp(-abs(p.x) * 20.0) * exp(-abs(p.y) * 2.5)
              + exp(-abs(p.y) * 20.0) * exp(-abs(p.x) * 2.5);
   float glow = 1.05 * exp(-rr * 18.0) + 0.24 * rays;
-  float fade = pow(v_life, 0.75);
+  float fade = pow(max(1e-4, v_life), 0.75);
 
   fragColor = vec4(v_color * glow * fade, 1.0);
 }

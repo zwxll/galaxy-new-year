@@ -17,11 +17,13 @@ out vec4 fragColor;
 void main() {
   float side = (vUv.y - 0.5) * 2.0;
   float along = clamp(vUv.x, 0.0, 1.0);
-  float headGlow = exp(-pow((along - 0.94) * 18.0, 2.0)) * exp(-side * side * 5.0);
-  float tail = pow(along, 2.3) * smoothstep(0.0, 0.12, along);
+  float headT = (along - 0.94) * 18.0;
+  float headGlow = exp(-headT * headT) * exp(-side * side * 5.0);
+  float alongSafe = max(1e-4, along);
+  float tail = pow(alongSafe, 2.3) * smoothstep(0.0, 0.12, along);
   float core = exp(-side * side * (10.5 - 5.5 * along));
   vec3 col = u_color * (tail * core * 0.72 + headGlow * 1.1)
-           + vec3(1.0, 0.96, 0.90) * (headGlow * 1.45 + tail * core * 0.35 * pow(along, 4.0));
+           + vec3(1.0, 0.96, 0.90) * (headGlow * 1.45 + tail * core * 0.35 * pow(alongSafe, 4.0));
   fragColor = vec4(col * u_opacity, 1.0);
 }
 `;

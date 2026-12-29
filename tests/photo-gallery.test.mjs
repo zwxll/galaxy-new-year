@@ -73,7 +73,7 @@ test('a completed fireworks show scatters the scene while a cancelled or failed 
   assert.equal(show.playing, false);
   assert.equal(show.showingPhotos, false);
   assert.equal(experience.mode, 'SCATTER');
-  assert.equal(experience.scatterFactor, 0, 'the visible tree begins its transition without a jump');
+  assert.equal(experience.scatterFactor, 1, 'after hidden photo fireworks complete, transition directly into SCATTER without flashing the hourglass');
   assert.deepEqual(events.at(-1), [false, false]);
 
   experience.setMode('TREE');

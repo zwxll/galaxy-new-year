@@ -4,7 +4,7 @@ import { planShow } from '../src/ui/BlessingFinale.js';
 import { Controls } from '../src/ui/Controls.js';
 import { TreeParticles } from '../src/scene/TreeParticles.js';
 import { THEMES } from '../src/config/themes.js';
-import { sanitizeManifest } from '../supabase/functions/tree-share/validation.mjs';
+import { sanitizeManifest } from '../supabase/functions/newyear-share/validation.mjs';
 
 test('keeps optional firework text in shared blessings and bounds both fields', () => {
   const shareId = '12345678-1234-4123-8123-123456789abc';

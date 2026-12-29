@@ -105,7 +105,7 @@ export function sanitizeManifest(value, shareId) {
     const line = Array.from(value.trim().replace(/\s+/g, ' ')).slice(0, max).join('');
     if (line) blessing[key] = line;
   }
-  const themeId = ALLOWED_THEMES.has(value.themeId) ? value.themeId : 'pinkGold';
+  const themeId = ALLOWED_THEMES.has(value.themeId) ? value.themeId : 'classicEmerald';
 
   return {
     version: 1,

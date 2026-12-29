@@ -27,8 +27,15 @@ uniform sampler2D u_scene;
 uniform float u_threshold;
 varying vec2 vUv;
 
+vec3 safeRgb(vec3 c, float limit) {
+  float r = (c.r >= 0.0 && c.r < 1e4) ? min(c.r, limit) : 0.0;
+  float g = (c.g >= 0.0 && c.g < 1e4) ? min(c.g, limit) : 0.0;
+  float b = (c.b >= 0.0 && c.b < 1e4) ? min(c.b, limit) : 0.0;
+  return vec3(r, g, b);
+}
+
 void main() {
-  vec3 c = texture2D(u_scene, vUv).rgb;
+  vec3 c = safeRgb(texture2D(u_scene, vUv).rgb, 24.0);
   gl_FragColor = vec4(max(c - vec3(u_threshold), vec3(0.0)), 1.0);
 }
 `;
@@ -38,13 +45,20 @@ uniform sampler2D u_tex;
 uniform vec2 u_step;
 varying vec2 vUv;
 
+vec3 safeRgb(vec3 c, float limit) {
+  float r = (c.r >= 0.0 && c.r < 1e4) ? min(c.r, limit) : 0.0;
+  float g = (c.g >= 0.0 && c.g < 1e4) ? min(c.g, limit) : 0.0;
+  float b = (c.b >= 0.0 && c.b < 1e4) ? min(c.b, limit) : 0.0;
+  return vec3(r, g, b);
+}
+
 void main() {
-  vec3 c = texture2D(u_tex, vUv).rgb * 0.2270270;
-  c += texture2D(u_tex, vUv + u_step * 1.3846154).rgb * 0.3162162;
-  c += texture2D(u_tex, vUv - u_step * 1.3846154).rgb * 0.3162162;
-  c += texture2D(u_tex, vUv + u_step * 3.2307692).rgb * 0.0702703;
-  c += texture2D(u_tex, vUv - u_step * 3.2307692).rgb * 0.0702703;
-  gl_FragColor = vec4(c, 1.0);
+  vec3 c = safeRgb(texture2D(u_tex, vUv).rgb, 24.0) * 0.2270270;
+  c += safeRgb(texture2D(u_tex, vUv + u_step * 1.3846154).rgb, 24.0) * 0.3162162;
+  c += safeRgb(texture2D(u_tex, vUv - u_step * 1.3846154).rgb, 24.0) * 0.3162162;
+  c += safeRgb(texture2D(u_tex, vUv + u_step * 3.2307692).rgb, 24.0) * 0.0702703;
+  c += safeRgb(texture2D(u_tex, vUv - u_step * 3.2307692).rgb, 24.0) * 0.0702703;
+  gl_FragColor = vec4(safeRgb(c, 24.0), 1.0);
 }
 `;
 
@@ -68,11 +82,19 @@ uniform float u_openingGlow;
 uniform float u_time;
 varying vec2 vUv;
 
+vec3 safeRgb(vec3 c, float limit) {
+  float r = (c.r >= 0.0 && c.r < 1e4) ? min(c.r, limit) : 0.0;
+  float g = (c.g >= 0.0 && c.g < 1e4) ? min(c.g, limit) : 0.0;
+  float b = (c.b >= 0.0 && c.b < 1e4) ? min(c.b, limit) : 0.0;
+  return vec3(r, g, b);
+}
+
 void main() {
-  vec3 hdr = texture2D(u_scene, vUv).rgb
-           + texture2D(u_bloom, vUv).rgb * u_bloomStrength;
+  vec3 sceneCol = safeRgb(texture2D(u_scene, vUv).rgb, 32.0);
+  vec3 bloomCol = safeRgb(texture2D(u_bloom, vUv).rgb, 32.0);
+  vec3 hdr = sceneCol + bloomCol * u_bloomStrength;
   vec3 color = vec3(1.0) - exp(-max(hdr, vec3(0.0)) * u_exposure);
-  color = pow(color, vec3(1.04));
+  color = pow(max(color, vec3(0.0001)), vec3(1.04));
 
   vec2 uv = (vUv - 0.5) * vec2(u_aspect, 1.0);
   vec3 sky = u_skyBase + u_skyGlow * 0.50 * exp(-dot(uv, uv) * 1.45);
@@ -298,6 +320,9 @@ export class Experience {
     this.photoWall = new PhotoWall(this.renderer);
     this.photoFireworks = new PhotoFireworks((playing, failed, completion) => {
       if (completion) {
+        if (completion.hadPhotos) {
+          this.scatterFactor = 1;
+        }
         this.setMode('SCATTER');
       } else if (!playing && this.fireworkCountdown) {
         this.cancelCountdown();

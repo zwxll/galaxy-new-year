@@ -67,7 +67,7 @@ Deno.serve(async (request) => {
     ) {
       return reply({ error: error.message }, 400);
     }
-    console.error('Tree share failed');
+    console.error('New Year share failed');
     return reply({ error: '分享服务暂时不可用，请稍后重试' }, 503);
   }
 });

@@ -506,23 +506,26 @@ void main() {
     float rDisc = length(vec2(p.x * 1.15, p.z * 0.62)) + 0.35;
     float rTarget = clamp(rDisc * (1.0 - 0.20 * u_vortex), 0.45, 14.5);
     float rNow = mix(r0, rTarget, u_vortex);
-    float spin = pow(u_vortex, 1.55) * (4.2 + 7.2 / (1.0 + rNow * 0.30));
+    float spin = pow(max(1e-4, u_vortex), 1.55) * (4.2 + 7.2 / (1.0 + rNow * 0.30));
     if (u_impactAge > 0.0) spin += u_impactAge * 3.8;
     float thNow = th0 + spin;
     p.x = cos(thNow) * rNow;
     p.z = sin(thNow) * rNow;
     float ringWave = 0.16 * sin(rNow * 1.45 - u_vortex * 8.5) * u_vortex * (1.0 - 0.55 * smoothstep(0.0, 0.35, u_impactAge + 0.25));
     p.y = mix(p.y, 0.02 + ringWave, u_vortex * 0.85);
-    float ringGlow = pow(0.5 + 0.5 * sin(rNow * 1.8 - u_vortex * 9.0), 2.0);
+    float ringPhase = 0.5 + 0.5 * sin(rNow * 1.8 - u_vortex * 9.0);
+    float ringGlow = ringPhase * ringPhase;
     col *= 1.0 + u_vortex * (0.28 + 0.52 * ringGlow);
   }
 
   if (u_impactAge > 0.0) {
     float uImp = clamp(u_impactAge / 0.55, 0.0, 1.0);
-    float uExp = 1.0 - pow(1.0 - uImp, 3.0);
+    float invImp = 1.0 - uImp;
+    float uExp = 1.0 - invImp * invImp * invImp;
     float rDist = length(p.xz);
-    float waveFront = 24.0 * pow(uExp, 0.72);
-    float crest = exp(-pow((rDist - waveFront) / 2.2, 2.0));
+    float waveFront = 24.0 * pow(max(1e-4, uExp), 0.72);
+    float crestArg = (rDist - waveFront) / 2.2;
+    float crest = exp(-crestArg * crestArg);
     p.y += crest * aLift * 0.42 * (1.0 - 0.4 * uImp);
     col *= 1.0 + crest * 1.65;
     sz *= 1.0 + crest * 0.45;
@@ -575,22 +578,22 @@ vec3 prismaticPalette(float t) {
 void main() {
   if (u_alpha <= 0.002) discard;
   float xNorm = vUv.x * 2.0 - 1.0;
-  float edgeFade = pow(max(0.0, 1.0 - xNorm * xNorm), 1.45);
+  float edgeFade = pow(max(1e-4, 1.0 - xNorm * xNorm), 1.45);
   float zNorm = (vUv.y - 0.5) * 2.0;
   float zFade = 1.0 - smoothstep(0.68, 1.0, abs(zNorm));
 
   float flowZ = vWorldPos.z + u_roadFlowZ * 0.45;
   float waveA = sin(vWorldPos.x * 0.34 + sin(flowZ * 0.16) * 2.2 + u_time * 0.9);
   float waveB = cos(vWorldPos.x * 0.52 - flowZ * 0.22 - u_time * 0.7);
-  float bandA = pow(0.5 + 0.5 * waveA, 2.8);
-  float bandB = pow(0.5 + 0.5 * waveB, 3.2);
+  float bandA = pow(max(1e-4, 0.5 + 0.5 * waveA), 2.8);
+  float bandB = pow(max(1e-4, 0.5 + 0.5 * waveB), 3.2);
 
   vec3 rainbow = prismaticPalette(vUv.x * 0.92 + flowZ * 0.032 - u_time * 0.11);
   vec3 col = rainbow * (0.24 + 0.38 * bandA + 0.24 * bandB) * edgeFade * zFade;
 
   // A pair of fine, luminous edges makes the direction of travel readable.
   float lane = abs(vWorldPos.x) - 2.1;
-  float bead = pow(0.5 + 0.5 * cos((vWorldPos.z - u_roadFlowZ) * 8.0), 6.0);
+  float bead = pow(max(1e-4, 0.5 + 0.5 * cos((vWorldPos.z - u_roadFlowZ) * 8.0)), 6.0);
   col += vec3(1.0, 0.68, 0.31) * zFade * (
       0.18 * exp(-lane * lane * 12.0)
     + (0.44 + 1.3 * bead) * exp(-lane * lane * 490.0));
@@ -681,7 +684,7 @@ void main() {
   p.z = mod(p.z + u_flowZ + 22.0, 44.0) - 22.0 - zTailOffset;
   vec4 clip = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
   gl_Position = clip;
-  float taper = sin(min(1.0, aFrac * 3.5) * 1.5707963) * pow(1.0 - aFrac, 1.25);
+  float taper = sin(min(1.0, aFrac * 3.5) * 1.5707963) * pow(max(1e-4, 1.0 - aFrac), 1.25);
   v_color = aColor * (0.65 + 1.48 * taper);
   v_alpha = u_alpha * (0.30 + 0.70 * taper);
 }
@@ -706,7 +709,7 @@ void main() {
   float r = mix(aArcParams.x, 3.65, u_vortex * 0.55);
   float th = aArcParams.y + max(0.0, u_time - ${VORTEX_START.toFixed(2)}) * aArcParams.z * (0.7 + 0.8 * u_vortex)
            + aArcFrac * aArcLen * (0.55 + 0.75 * u_vortex);
-  float lift = pow(u_vortex, 2.2) * (0.4 + mod(aArcParams.y, 2.6));
+  float lift = pow(max(1e-4, u_vortex), 2.2) * (0.4 + mod(aArcParams.y, 2.6));
   vec3 p = vec3(cos(th) * r, 0.08 + lift, sin(th) * r);
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
   float env = sin(aArcFrac * 3.14159265);
@@ -748,8 +751,10 @@ void main() {
     gl_PointSize = 0.0;
     return;
   }
-  float scIn = pow(1.0 - smoothstep(0.0, 0.25, u_u), 2.0);
-  float scOut = pow(smoothstep(0.76, 1.0, u_u), 2.0);
+  float scInT = 1.0 - smoothstep(0.0, 0.25, u_u);
+  float scOutT = smoothstep(0.76, 1.0, u_u);
+  float scIn = scInT * scInT;
+  float scOut = scOutT * scOutT;
   float scK = scIn * 0.85 + scOut * 1.15;
 
   // Upright camera-aligned XY coordinates: +X screen-right, +Y screen-up
@@ -759,7 +764,7 @@ void main() {
 
   vec4 clip = projectionMatrix * modelViewMatrix * vec4(wx, wy, wz, 1.0);
   gl_Position = clip;
-  float twk = 0.64 + 0.36 * pow(0.5 + 0.5 * sin(u_time * aMeta.w + aMeta.z), 1.6);
+  float twk = 0.64 + 0.36 * pow(max(1e-4, 0.5 + 0.5 * sin(u_time * aMeta.w + aMeta.z)), 1.6);
   float distSc = clamp(12.0 / max(clip.w, 3.0), 0.60, 1.55);
   v_color = aColor * aMeta.y * twk * 1.12;
   v_alpha = u_env;
@@ -788,9 +793,11 @@ void main() {
     gl_PointSize = 0.0;
     return;
   }
-  float tw = pow(max(0.0, sin(u_time * 7.5 + aPhase)), 2.2);
-  float scIn = pow(1.0 - smoothstep(0.0, 0.25, u_u), 2.0);
-  float scOut = pow(smoothstep(0.76, 1.0, u_u), 2.0);
+  float tw = pow(max(1e-4, sin(u_time * 7.5 + aPhase)), 2.2);
+  float scInT = 1.0 - smoothstep(0.0, 0.25, u_u);
+  float scOutT = smoothstep(0.76, 1.0, u_u);
+  float scIn = scInT * scInT;
+  float scOut = scOutT * scOutT;
   float keep = max(0.0, 1.0 - (scIn + scOut) * 0.85);
   float wx = aLocalXZ.x * u_scaleXY.x;
   float wy = aLocalXZ.y * u_scaleXY.y + u_offsetY;
@@ -899,7 +906,8 @@ void main() {
   vec2 d2 = vec2(p.x * 0.866 - p.y * 0.5, p.x * 0.5 + p.y * 0.866);
   float diag = (exp(-abs(d1.y) * 24.0) * exp(-abs(d1.x) * 3.0)
               + exp(-abs(d2.y) * 24.0) * exp(-abs(d2.x) * 3.0)) * 0.55;
-  float win = pow(1.0 - smoothstep(0.65, 1.0, r), 2.0);
+  float winT = 1.0 - smoothstep(0.65, 1.0, r);
+  float win = winT * winT;
   vec3 col = vec3(1.60, 1.32, 0.68) * (core + halo + vRay + diag) + vec3(0.72, 1.45, 0.96) * hStreak;
   fragColor = vec4(col * v_intensity * win, v_intensity * win);
 }
@@ -951,16 +959,19 @@ void main() {
   float w = v_uv.y; // 0..1 across ribbon width
 
   // Rich multi-filament calligraphic golden silk strands (matching Reference Banner)
-  float edge = pow(max(0.0, sin(w * 3.14159265)), 1.6);
-  float t1 = exp(-pow((w - 0.50) * 8.0, 2.0)) * 0.95;
-  float t2 = exp(-pow((w - 0.28) * 11.0, 2.0)) * 0.52;
-  float t3 = exp(-pow((w - 0.72) * 11.0, 2.0)) * 0.52;
+  float edge = pow(max(1e-4, sin(w * 3.14159265)), 1.6);
+  float w1 = (w - 0.50) * 8.0;
+  float w2 = (w - 0.28) * 11.0;
+  float w3 = (w - 0.72) * 11.0;
+  float t1 = exp(-w1 * w1) * 0.95;
+  float t2 = exp(-w2 * w2) * 0.52;
+  float t3 = exp(-w3 * w3) * 0.52;
   float fine = 0.55 + 0.45 * sin(w * 34.0 + s * 12.0 - u_time * 5.6);
   float shimmer = 0.78 + 0.22 * sin(s * 20.0 - u_time * 7.8);
 
   // Seamless melt out from dissolving chest/neck (zero white clump) & long graceful taper
   float fadeIn = smoothstep(0.0, 0.07, s);
-  float fadeOut = pow(max(0.0, 1.0 - s), 0.78);
+  float fadeOut = pow(max(1e-4, 1.0 - s), 0.78);
   float env = fadeIn * fadeOut * shimmer;
 
   vec3 col = mix(u_colA, u_colB, smoothstep(0.14, 0.90, s));
@@ -986,7 +997,7 @@ void main() {
   }
   vec4 clip = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   gl_Position = clip;
-  float tw = 0.58 + 0.42 * pow(0.5 + 0.5 * sin(u_time * 3.2 + aPhase), 1.8);
+  float tw = 0.58 + 0.42 * pow(max(1e-4, 0.5 + 0.5 * sin(u_time * 3.2 + aPhase)), 1.8);
   v_color = aColor * tw;
   v_alpha = u_alpha * (0.45 + 0.55 * tw);
   gl_PointSize = clamp(aSize * u_pixelScale * 0.085 / max(clip.w, 6.0), 1.2, 4.2);
@@ -1010,16 +1021,16 @@ void main() {
   }
   float cyc = mod(u_time + aShell.x, aShell.y) / aShell.y;
   float bloom = smoothstep(0.0, 0.72, cyc);
-  float ease = 1.0 - pow(1.0 - bloom, 2.6);
+  float ease = 1.0 - pow(max(1e-4, 1.0 - bloom), 2.6);
   float env = smoothstep(0.0, 0.08, cyc) * (1.0 - smoothstep(0.55, 0.96, cyc));
 
   float r = aShell.z * ease * aShell.w;
-  float droop = 2.4 * pow(ease, 2.8) * aShell.w * aShell.w;
+  float droop = 2.4 * pow(max(1e-4, ease), 2.8) * aShell.w * aShell.w;
   vec3 p = aCenter + aDir * r;
   p.y -= droop;
 
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-  float tip = pow(aShell.w, 1.35);
+  float tip = pow(max(1e-4, aShell.w), 1.35);
   v_color = aColor * (0.42 + 1.15 * tip);
   v_alpha = u_alpha * env * (0.08 + 0.50 * tip);
 }
@@ -1044,13 +1055,13 @@ void main() {
   }
   float cyc = mod(u_time + aShell.x, aShell.y) / aShell.y;
   float bloom = smoothstep(0.0, 0.72, cyc);
-  float ease = 1.0 - pow(1.0 - bloom, 2.6);
+  float ease = 1.0 - pow(max(1e-4, 1.0 - bloom), 2.6);
   float env = smoothstep(0.04, 0.14, cyc) * (1.0 - smoothstep(0.52, 0.96, cyc));
   float tw = 0.55 + 0.45 * sin(u_time * 18.0 + aShell.w * 37.0 + aDir.x * 46.0);
 
   vec3 p = aCenter + aDir * (aShell.z * ease);
   float trail = aShell.w;
-  p.y -= 2.4 * pow(ease, 2.8) * trail * trail;
+  p.y -= 2.4 * pow(max(1e-4, ease), 2.8) * trail * trail;
 
   vec4 clip = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
   gl_Position = clip;
@@ -1130,7 +1141,7 @@ void main() {
     gl_PointSize = 0.0;
     return;
   }
-  float uExp = 1.0 - pow(1.0 - clamp(u_dt / 0.95, 0.0, 1.0), 2.4);
+  float uExp = 1.0 - pow(max(1e-4, 1.0 - clamp(u_dt / 0.95, 0.0, 1.0)), 2.4);
   float yy = aIsSpray > 0.5
     ? mix(0.22, 9.15, uExp) * clamp(0.72 + aParams.z * 0.55, 0.45, 1.05)
     : mix(0.24, 9.10, clamp(uExp * aParams.y, 0.0, 1.0));

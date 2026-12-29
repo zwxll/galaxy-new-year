@@ -199,7 +199,7 @@ void main() {
     float trail = max(0.0, u_age - i * 0.013);
     float t = clamp(trail / ${LAUNCH_SECONDS}, 0.0, 1.0);
     p = vec3((1.0 - t) * 0.11 + sin(t * 5.0) * 0.024 * (1.0 - t),
-      mix(-0.57, 0.0, 1.0 - pow(1.0 - t, 1.45)), (seed - 0.5) * 0.1);
+      mix(-0.57, 0.0, 1.0 - pow(max(1e-4, 1.0 - t), 1.45)), (seed - 0.5) * 0.1);
     p.xy *= u_extent;
     v_alpha = (1.0 - i / 25.0) * step(i, 24.0) * step(tail, 0.0) * smoothstep(0.0, 0.08, trail);
     size = 2.0 - min(i, 25.0) * 0.032;
@@ -219,7 +219,7 @@ void main() {
     vec2 photoDistance = abs(2.0 * p.xy / max(u_extent, vec2(0.001)));
     float outside = smoothstep(0.66, 1.02, max(photoDistance.x, photoDistance.y));
     float clearCenter = mix(1.0, mix(0.025, 1.0, outside), smoothstep(0.92, 1.84, u_age));
-    v_alpha = smoothstep(0.0, 0.085, t) * heat * pow(1.0 - tail, 1.65) * clearCenter;
+    v_alpha = smoothstep(0.0, 0.085, t) * heat * pow(max(1e-4, 1.0 - tail), 1.65) * clearCenter;
     v_alpha *= 0.86 + 0.14 * sin(i + u_age * 11.0);
     size = (0.65 + 0.74 * seed) * mix(1.0, 0.52, tail) * (0.53 + 0.47 * heat);
   }

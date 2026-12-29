@@ -1342,8 +1342,10 @@ a.tool-btn {
 
 .opening-greeting {
   position: fixed;
-  top: clamp(28px, 8vh, 84px);
+  top: clamp(28px, calc(8 * var(--view-h)), 84px);
   left: 50%;
+  width: max-content;
+  max-width: calc(92 * var(--view-w));
   transform: translate(-50%, 10px);
   z-index: 4;
   pointer-events: none;
@@ -1356,10 +1358,11 @@ a.tool-btn {
 .opening-year {
   font-family: "Cormorant Garamond", "Playfair Display", "Didot", Georgia, serif;
   font-weight: 600;
-  font-size: clamp(56px, 7.0vw, 96px);
+  font-size: clamp(46px, calc(7.0 * var(--view-w)), 96px);
   line-height: 1.0;
   letter-spacing: 0.22em;
   padding-left: 0.22em;
+  white-space: nowrap;
   background: linear-gradient(180deg, #fff9e3 0%, #f8d682 55%, #d6963a 100%);
   -webkit-background-clip: text;
   background-clip: text;
@@ -1369,13 +1372,28 @@ a.tool-btn {
 
 .opening-wish {
   font-family: "Ma Shan Zheng", "STKaiti", "Kaiti SC", "KaiTi", serif;
-  font-size: clamp(36px, 4.5vw, 62px);
+  font-size: clamp(30px, calc(4.5 * var(--view-w)), 62px);
   line-height: 1.15;
   letter-spacing: 0.34em;
   padding-left: 0.34em;
   margin-top: 6px;
+  white-space: nowrap;
   color: #fdf2d6;
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.82), 0 0 18px rgba(248, 212, 123, 0.52);
+}
+
+@media (max-width: 820px) {
+  .opening-year {
+    font-size: clamp(46px, calc(12.5 * var(--view-w)), 64px);
+    letter-spacing: 0.18em;
+    padding-left: 0.18em;
+  }
+
+  .opening-wish {
+    font-size: clamp(30px, calc(8.4 * var(--view-w)), 44px);
+    letter-spacing: 0.20em;
+    padding-left: 0.20em;
+  }
 }
 
 body.intro-pending .greeting,

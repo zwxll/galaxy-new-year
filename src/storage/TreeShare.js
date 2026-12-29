@@ -142,7 +142,7 @@ export async function requestTreeShare(input) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 45_000);
   try {
-    const response = await fetch(SUPABASE_URL + '/functions/v1/tree-share', {
+    const response = await fetch(SUPABASE_URL + '/functions/v1/newyear-share', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', apikey: SUPABASE_PUBLISHABLE_KEY },
       body: JSON.stringify({ protocolVersion: 1, ...input }),

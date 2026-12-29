@@ -101,8 +101,9 @@ void main() {
   float reveal = smoothstep(0.18, 0.88, u_intro);
   if (reveal <= 0.001) discard;
 
-  float center = pow(max(0.0, 1.0 - abs(v_edge)), 1.55);
-  float coreFilament = pow(max(0.0, 1.0 - abs(v_edge)), 4.5);
+  float edgeBase = max(1e-4, 1.0 - abs(v_edge));
+  float center = pow(edgeBase, 1.55);
+  float coreFilament = pow(edgeBase, 4.5);
   float shimmer = 0.80 + 0.20 * sin(v_progress * 44.0 - u_time * 2.2 + v_tier * 1.9);
   float depth = 0.44 + 0.56 * smoothstep(-0.65, 0.65, v_facing);
 
@@ -112,7 +113,9 @@ void main() {
   float c2 = fract(c1 + 0.5);
   float d2 = v_progress - c2;
   if (d2 > 0.5) d2 -= 1.0; else if (d2 < -0.5) d2 += 1.0;
-  float comet = (exp(-pow(d1 * 12.0, 2.0)) + exp(-pow(d2 * 14.0, 2.0)) * 0.78)
+  float d1k = d1 * 12.0;
+  float d2k = d2 * 14.0;
+  float comet = (exp(-d1k * d1k) + exp(-d2k * d2k) * 0.78)
     * smoothstep(0.55, 1.0, u_intro) * fadeScatter;
 
   vec3 warmGold = vec3(3.15, 2.48, 1.28);
@@ -122,7 +125,10 @@ void main() {
   vec3 col = softHalo * depth * intensity
            + (softHalo * 0.36 + vec3(0.24, 0.20, 0.12)) * comet * (0.45 * center + 0.65 * coreFilament) * depth;
 
-  fragColor = vec4(col, intensity + comet * center * 0.10);
+  if (any(isnan(col)) || any(isinf(col))) col = vec3(0.0);
+  float alpha = intensity + comet * center * 0.10;
+  if (isnan(alpha) || isinf(alpha)) alpha = 0.0;
+  fragColor = vec4(clamp(col, vec3(0.0), vec3(24.0)), clamp(alpha, 0.0, 1.0));
 }
 `;
 

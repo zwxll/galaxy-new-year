@@ -8,7 +8,7 @@ import {
   validateJpeg,
 } from './validation.mjs';
 
-export const BUCKET = 'tree-share-photos';
+export const BUCKET = 'newyear-share-photos';
 
 export class ShareError extends Error {
   constructor(message, status = 400) {
@@ -37,7 +37,7 @@ const KNOWN_ERRORS = new Set([
 ]);
 
 async function rpcTransaction(db, action, input) {
-  const { data, error } = await db.rpc('tree_share_transaction', {
+  const { data, error } = await db.rpc('newyear_share_transaction', {
     p_action: action,
     p_input: input,
   });
@@ -129,7 +129,7 @@ export async function handleTreeShareAction(input, db, sourceHash = '') {
   if (input.action === 'read') {
     if (!validId(input.shareId)) throw new ShareError('分享链接无效');
     const { data, error } = await db
-      .from('tree_shares')
+      .from('newyear_shares')
       .select('snapshot, updated_at')
       .eq('share_id', input.shareId)
       .maybeSingle();
@@ -164,9 +164,9 @@ export async function handleTreeShareAction(input, db, sourceHash = '') {
       updatedAt: data.updated_at,
       snapshot: {
         version: 1,
-        greeting: snapshot.greeting || 'Happy Birthday',
+        greeting: snapshot.greeting || 'Happy New Year',
         blessing: snapshot.blessing || { to: '', lines: [] },
-        themeId: snapshot.themeId || 'pinkGold',
+        themeId: snapshot.themeId || 'classicEmerald',
         photos,
       },
     };
@@ -227,7 +227,7 @@ export async function handleTreeShareAction(input, db, sourceHash = '') {
     const cleanManifest = sanitizeManifest(input.manifest, input.shareId);
     if (cleanManifest.files.length > 0) {
       const { data: ownedObjects, error: ownedError } = await db
-        .from('tree_share_objects')
+        .from('newyear_share_objects')
         .select('sha256')
         .eq('owner_id', input.browserId)
         .in('state', ['pending', 'ready']);
@@ -250,14 +250,14 @@ export async function handleTreeShareAction(input, db, sourceHash = '') {
     const result = await rpcTransaction(db, 'begin', {
       ...auth,
       targetId: input.targetId || input.shareId,
-      // 兼容线上旧库 tree_share_sessions.total_bytes >= 1 约束（配额按 files 扣减，0 照片实际占 0 字节）
+      // 兼容线上旧库 newyear_share_sessions.total_bytes >= 1 约束（配额按 files 扣减，0 照片实际占 0 字节）
       manifest: { ...cleanManifest, totalBytes: cleanManifest.totalBytes || 1 },
       sourceHash,
     });
 
     if (Array.isArray(result?.uploadedIds) && result.uploadedIds.length > 0) {
       const { data: refs, error: refsError } = await db
-        .from('tree_share_object_refs')
+        .from('newyear_share_object_refs')
         .select('file_id, object_id')
         .eq('session_id', input.shareId)
         .in('file_id', result.uploadedIds);
@@ -265,7 +265,7 @@ export async function handleTreeShareAction(input, db, sourceHash = '') {
       if (!refsError && Array.isArray(refs) && refs.length > 0) {
         const objectIds = [...new Set(refs.map((r) => r.object_id).filter(Boolean))];
         const { data: objs, error: objsError } = await db
-          .from('tree_share_objects')
+          .from('newyear_share_objects')
           .select('id, storage_path')
           .in('id', objectIds);
 

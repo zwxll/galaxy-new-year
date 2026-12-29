@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { MAX_SHARE_PHOTOS, createTreeShare, readTreeShare, treeShareUrl } from '../src/storage/TreeShare.js';
-import { MAX_PHOTOS, sanitizeManifest, validateJpeg } from '../supabase/functions/tree-share/validation.mjs';
-import { handleTreeShareAction } from '../supabase/functions/tree-share/handler.mjs';
+import { MAX_PHOTOS, sanitizeManifest, validateJpeg } from '../supabase/functions/newyear-share/validation.mjs';
+import { handleTreeShareAction } from '../supabase/functions/newyear-share/handler.mjs';
 
 const VALID_JPEG =
   'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAoHBwgHBgoICAgLCgoLDhgQDg0NDh0VFhEYIx8lJCIfIiEmKzcvJik0KSEiMEExNDk7Pj4+JS5ESUM8SDc9Pjv/2wBDAQoLCw4NDhwQEBw7KCIoOzs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozv/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AIyAD//Z';
@@ -108,7 +108,7 @@ test('begin filters out missing storage objects from uploadedIds and keeps exist
       };
     },
     from(table) {
-      const rows = table === 'tree_share_object_refs' ? refs : objs;
+      const rows = table === 'newyear_share_object_refs' ? refs : objs;
       return {
         select() {
           return {
@@ -508,7 +508,7 @@ test('handleTreeShareAction begin enforces 25 active cloud photos per user while
         eq() { return this; },
         in() {
           return Promise.resolve({
-            data: table === 'tree_share_objects' ? owned : [],
+            data: table === 'newyear_share_objects' ? owned : [],
             error: null,
           });
         },

@@ -251,7 +251,8 @@ void main() {
       pTree.y = mix(5.44, 2.80, fall);
       float waistDist = abs(pTree.y - 4.84) / 2.75;
       float pinch = 0.22 + 0.78 * smoothstep(0.0, 0.22, waistDist);
-      float splash = 1.0 + 1.55 * pow(max(0.0, (fall - 0.86) / 0.14), 2.0);
+      float splashT = max(0.0, (fall - 0.86) / 0.14);
+      float splash = 1.0 + 1.55 * splashT * splashT;
       pTree.xz *= pinch * splash;
       pTree.x += sin(u_time * 4.5 + aPhase * 3.0) * 0.018;
       pTree.z += cos(u_time * 3.9 + aPhase * 2.4) * 0.018;
@@ -310,12 +311,13 @@ void main() {
         introLead = sin(e * 3.14159265) * 1.35;
       } else {
         float swirlAngle = (1.0 - e) * (1.8 + h * 2.2);
-        float rFunnel = mix(0.72 + 0.28 * (1.0 - h), 1.0, pow(e, 0.72));
+        float eSafe = max(1e-4, e);
+        float rFunnel = mix(0.72 + 0.28 * (1.0 - h), 1.0, pow(eSafe, 0.72));
         pTree.xz = rot2(pTree.xz * rFunnel, swirlAngle);
-        pTree.y = mix(0.16 + h * 1.25, pTree.y, pow(e, 0.68));
+        pTree.y = mix(0.16 + h * 1.25, pTree.y, pow(eSafe, 0.68));
         introFade = appear;
         introScale = mix(0.52, 1.0, e);
-        introLead = pow(sin(appear * 3.14159265), 1.35) * 1.45 * (1.0 - smoothstep(0.74, 0.96, u_intro));
+        introLead = pow(max(1e-4, sin(appear * 3.14159265)), 1.35) * 1.45 * (1.0 - smoothstep(0.74, 0.96, u_intro));
       }
     }
   }
@@ -391,7 +393,8 @@ void main() {
     vec3 diff = p - u_pulseOrigin;
     float dist = length(diff);
     float waveRadius = u_pulseAge * 13.0;
-    float band = exp(-pow((dist - waveRadius) * 0.72, 2.0));
+    float bandArg = (dist - waveRadius) * 0.72;
+    float band = exp(-bandArg * bandArg);
     float env = exp(-u_pulseAge * 1.45) * u_pulseStrength;
     float wave = band * env;
     vec3 pushDir = dist > 0.001 ? diff / dist : vec3(0.0, 1.0, 0.0);
@@ -405,7 +408,8 @@ void main() {
     float c1 = fract(u_time * 0.16);
     float d1 = hNorm - c1;
     if (d1 > 0.5) d1 -= 1.0; else if (d1 < -0.5) d1 += 1.0;
-    float w1 = exp(-pow(d1 * (d1 > 0.0 ? 22.0 : 10.0), 2.0));
+    float w1Arg = d1 * (d1 > 0.0 ? 22.0 : 10.0);
+    float w1 = exp(-w1Arg * w1Arg);
     float cometBoost = w1 * smoothstep(0.85, 1.0, u_intro) * (1.0 - smoothstep(0.15, 0.85, morph));
     v_rippleBoost += cometBoost * (kind == 2 ? 0.72 : 0.42);
   }
@@ -508,7 +512,7 @@ void main() {
   }
   float digitLight = digitAmount * (1.0 - morph);
   if (digitLight > 0.0) {
-    float glint = pow(sparkle, 8.0);
+    float glint = pow(max(1e-4, sparkle), 8.0);
     vec3 ageNorm = u_ageColor / max(max(u_ageColor.r, max(u_ageColor.g, u_ageColor.b)), 0.001);
     vec3 topNorm = u_palette[4] / max(max(u_palette[4].r, max(u_palette[4].g, u_palette[4].b)), 0.001);
     vec3 roleRaw = resolveRoleColor(aColorSpec.x, 0.0);
@@ -565,7 +569,7 @@ void main() {
     else if (v_kind == 19) gain = 0.88;
   } else if (v_kind == 4) {
     glow = 0.90 * exp(-rr * 12.0) + 0.018 * exp(-rr * 3.0);
-    pulse = 0.70 + 0.30 * pow(0.5 + 0.5 * sin(u_time * 2.3 + v_phase * 6.8), 3.0);
+    pulse = 0.70 + 0.30 * pow(max(1e-4, 0.5 + 0.5 * sin(u_time * 2.3 + v_phase * 6.8)), 3.0);
     gain = 1.05;
   } else if (v_kind == 5) {
     float a = v_phase * 1.9;
@@ -580,7 +584,7 @@ void main() {
                    + exp(-abs(p.y) * sharp) * exp(-abs(p.x) * 2.6);
     glow = 1.05 * exp(-rr * (v_kind == 10 ? 35.0 : 25.0)) + (v_kind == 10 ? 0.20 : 0.075) * crossRay;
     if (v_kind == 10) {
-      pulse = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(u_time * (1.4 + v_speed) + v_phase), 5.0);
+      pulse = 0.35 + 0.65 * pow(max(1e-4, 0.5 + 0.5 * sin(u_time * (1.4 + v_speed) + v_phase)), 5.0);
       gain = 1.12;
     } else {
       gain = 0.88;
@@ -613,7 +617,9 @@ void main() {
   }
 
   float normalization = (v_kind == 6) ? 1.0 : u_densityNormalizer;
-  fragColor = vec4(emission * pulse * gain * normalization, 1.0);
+  vec3 outCol = emission * pulse * gain * normalization;
+  if (any(isnan(outCol)) || any(isinf(outCol))) outCol = vec3(0.0);
+  fragColor = vec4(clamp(outCol, vec3(0.0), vec3(24.0)), 1.0);
 }
 `;
 
@@ -706,8 +712,8 @@ void main() {
 
   float r = length(p);
   float ang = atan(p.y, p.x);
-  float raysPrimary = pow(abs(cos((ang - u_time * 0.12) * 2.0)), 18.0) * exp(-r * 1.45);
-  float raysSecondary = pow(abs(cos((ang + u_time * 0.08 + 0.785398) * 2.0)), 26.0) * exp(-r * 1.95) * 0.58;
+  float raysPrimary = pow(max(1e-4, abs(cos((ang - u_time * 0.12) * 2.0))), 18.0) * exp(-r * 1.45);
+  float raysSecondary = pow(max(1e-4, abs(cos((ang + u_time * 0.08 + 0.785398) * 2.0))), 26.0) * exp(-r * 1.95) * 0.58;
   float flare = exp(-abs(p.y) * 22.0) * exp(-abs(p.x) * 1.35) * (0.28 + 0.06 * sin(u_time * 2.3));
   float edgeFade = (1.0 - smoothstep(1.60, 2.10, r)) * (1.0 - smoothstep(1.70, 2.10, abs(p.x)));
 
@@ -843,14 +849,14 @@ void main() {
     float innerBorder = 1.0 - smoothstep(-aa, aa, abs(dDia + 0.13) - 0.020);
     float plate = (1.0 - smoothstep(-aa, aa, dDia)) * 0.28;
 
-    float starX = abs(q.x) + pow(abs(q.y), 0.75) * 0.85 - 0.28;
-    float starY = abs(q.y) + pow(abs(q.x), 0.75) * 0.85 - 0.28;
+    float starX = abs(q.x) + pow(max(1e-4, abs(q.y)), 0.75) * 0.85 - 0.28;
+    float starY = abs(q.y) + pow(max(1e-4, abs(q.x)), 0.75) * 0.85 - 0.28;
     float dStar = min(starX, starY) * 0.65;
     float starMask = 1.0 - smoothstep(-aa, aa, dStar);
 
     float shape = max(max(outerBorder, innerBorder), max(starMask, plate));
     float halo = exp(-max(dDia, 0.0) * 15.0) * 0.08;
-    float glint = 0.82 + 0.28 * pow(max(0.0, sin(dot(uv, vec2(0.8, -0.6)) * 3.0 + u_time * 2.2 + v_phase)), 4.0);
+    float glint = 0.82 + 0.28 * pow(max(1e-4, sin(dot(uv, vec2(0.8, -0.6)) * 3.0 + u_time * 2.2 + v_phase)), 4.0);
     vec3 goldCol = mix(vec3(1.18, 0.88, 0.36), u_tint, 0.10);
     vec3 col = goldCol * (shape * glint + halo);
     fragColor = vec4(col * shimmer * mask * v_alpha, 1.0);
@@ -958,7 +964,7 @@ void main() {
     // 2. 五瓣星光繁花
     float r = length(q);
     float ang = atan(q.y, q.x);
-    float petalR = 0.46 + 0.28 * pow(0.5 + 0.5 * cos(ang * 5.0), 1.4);
+    float petalR = 0.46 + 0.28 * pow(max(1e-4, 0.5 + 0.5 * cos(ang * 5.0)), 1.4);
     mask = 1.0 - smoothstep(petalR - 0.06, petalR + 0.06, r);
     float centerGlow = exp(-r * r * 14.0);
     col = mix(v_color * (0.92 + 0.25 * (1.0 - r)), vec3(1.45, 1.18, 0.55), centerGlow);
@@ -970,7 +976,7 @@ void main() {
     float nz = sqrt(max(0.0, 1.0 - min(1.0, r * r)));
     vec3 nrm = normalize(vec3(q / 0.76, nz));
     float diff = max(0.25, dot(nrm, normalize(vec3(-0.4, 0.5, 0.76))));
-    float spec = pow(max(0.0, dot(nrm, normalize(vec3(-0.32, 0.42, 0.85)))), 18.0);
+    float spec = pow(max(1e-4, dot(nrm, normalize(vec3(-0.32, 0.42, 0.85)))), 18.0);
     col = v_color * diff + vec3(1.0, 0.96, 0.92) * spec * 0.90;
   } else {
     // 4. 红金新春福礼盒

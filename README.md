@@ -32,7 +32,7 @@
 - **内置新年音乐 & 真实烟花立体声效**：
   - 内置 3 首可切换新年曲目（`🎆 Happy New Year Music Box` / `✨ Auld Lang Syne Starlight` / 节庆变奏），支持首帧触发起播、一键开关与「切歌」，并适配 iOS 与微信浏览器解锁。
 - **二维码海报云端分享 & 管理分享**：
-  - 从「照片」进入「分享时间沙漏」生成带二维码的高清分享海报，复用 Supabase 项目 `yxgmtvwrhcrcleyajaux`（支持 4 位年份与纯 JS Web Crypto 兼容回退），免登录扫码查看主题、年份、祝福与照片，可在「管理分享」中随时查看或撤销。
+  - 从「照片」进入「分享时间沙漏」生成带二维码的高清分享海报，部署在 Supabase 项目 `yxgmtvwrhcrcleyajaux` 的独立资源上（私有桶 `newyear-share-photos`、`newyear_share_*` 表与 `newyear-share` Edge Function，与生日蛋糕项目完全隔离；支持 4 位年份与纯 JS Web Crypto 兼容回退），免登录扫码查看主题、年份、祝福与照片，可在「管理分享」中随时查看或撤销。
 - **摄像头手势交互（MediaPipe Hands）**：
   - ✊ **握拳**：聚合成时间沙漏
   - 🖐 **张掌**：散开为 3D 星云与漂浮祝福画廊
@@ -73,7 +73,7 @@ npm run build
 
 > Windows PowerShell 若提示禁止运行 `npm.ps1`，改用 `npm.cmd`（如 `npm.cmd run dev`、`npm.cmd test`）即可。
 
-分享后端复用与维护说明见 [Supabase 部署清单](./supabase/README.md)。
+分享后端独立部署与维护说明见 [Supabase 部署清单](./supabase/README.md)。
 
 ## 开源说明与版权声明
 

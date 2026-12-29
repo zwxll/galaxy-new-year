@@ -213,7 +213,7 @@ void main() {
   vec3 V = normalize(cameraPosition - v_worldPos);
 
   float ndv = clamp(abs(dot(N, V)), 0.0, 1.0);
-  float rim = pow(1.0 - ndv, 1.6);
+  float rim = pow(max(1e-4, 1.0 - ndv), 1.6);
   vec3 key = normalize(vec3(0.36, 0.87, -0.30));
   float light = max(0.0, dot(N, key));
   // Noise stays on the undeformed surface as the ram runs.
@@ -231,7 +231,7 @@ void main() {
   float curl = sin(q.y + 2.3 * locks + 1.7 * sin(q.z)) * cos(q.z + 1.4 * sin(q.x));
   float fibre = sin(q.y * 1.9 - q.z * 0.47 + 2.7 * locks + curl);
   float fleece = 0.65 + 0.19 * locks + (0.24 * curl + 0.18 * fibre) * detail + 0.48 * grain * grain;
-  float gleam = pow(max(0.0, dot(N, normalize(V + key))), 9.0);
+  float gleam = pow(max(1e-4, dot(N, normalize(V + key))), 9.0);
   vec3 col = u_coreCol * 0.6 + u_midCol * (0.16 + light * 0.83) * fleece;
   col += u_rimCol * (0.42 * gleam * fleece + 0.15 * grain);
   if (v_role > 3.5) {
@@ -319,7 +319,7 @@ void main() {
   gl_Position = clip;
 
   vec3 viewDir = normalize(cameraPosition - worldPos);
-  float rim = pow(clamp(1.0 - abs(dot(worldNrm, viewDir)), 0.0, 1.0), 1.85);
+  float rim = pow(clamp(1.0 - abs(dot(worldNrm, viewDir)), 1e-4, 1.0), 1.85);
   float topLight = 0.54 + 0.46 * max(0.0, worldNrm.y);
   int role = int(aRole + 0.5);
   float twk = 0.72 + 0.28 * sin(u_time * 12.0 + aPhase);
