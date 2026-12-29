@@ -212,8 +212,8 @@ vec3 resolveRoleColor(float role, float secondaryBlend) {
   else if (idx == 3) base = u_palette[3];
   else if (idx == 4) base = u_palette[4];
 
-  vec3 highlight = mix(u_palette[4], vec3(1.0, 0.96, 0.98), 0.42);
-  return mix(base, highlight, secondaryBlend * 0.48);
+  vec3 highlight = mix(u_palette[4], vec3(1.0, 0.96, 0.98), 0.28);
+  return mix(base, highlight, secondaryBlend * 0.22);
 }
 
 void main() {
@@ -497,17 +497,17 @@ void main() {
     float depthAtten = mix(1.12, 0.72, depthNorm);
     float luma = dot(col, vec3(0.299, 0.587, 0.114));
     vec3 atmoTint = vec3(luma) * 0.82 + u_skyAtmo * 14.0;
-    col = mix(col, atmoTint, depthNorm * 0.22) * depthAtten;
+    col = mix(col, atmoTint, depthNorm * 0.10) * depthAtten;
   }
 
   // 保留漏斗脚下内圈光纹，由内而外亮度逐层递减（参考 003-圣诞树）
   if (kind == 0 || kind == 13 || kind == 14 || kind == 7 || kind == 17 || (kind == 10 && position.y < 0.35)) {
     float dist = length(position.xz);
-    float radialTier = mix(1.38, 0.30, smoothstep(3.4, 15.2, dist));
+    float radialTier = mix(1.62, 0.44, smoothstep(3.2, 15.8, dist));
     float rippleBand = 0.86 + 0.14 * cos(dist * 2.15);
     float outer = smoothstep(6.5, 13.0, dist);
     float foreground = smoothstep(0.35, 1.0, -clip.y / max(clip.w, 0.1));
-    float fgDim = 1.0 - outer * (0.28 + 0.18 * foreground);
+    float fgDim = 1.0 - outer * (0.18 + 0.12 * foreground);
     col *= mix(radialTier * rippleBand * fgDim, 1.0, morph);
   }
   float digitLight = digitAmount * (1.0 - morph);
@@ -557,12 +557,13 @@ void main() {
     float expK = (v_kind == 2 || v_kind == 15 || v_kind == 18 || v_kind == 19) ? 19.5 : ((v_kind == 0 || v_kind == 1 || v_kind == 3) ? 17.5 : 13.0);
     float haloK = (v_kind == 15) ? 0.068 : ((v_kind == 8) ? 0.045 : ((v_kind == 1 || v_kind == 19) ? 0.044 : 0.022));
     glow = 0.92 * exp(-rr * expK) + haloK * exp(-rr * 2.8);
-    if (v_kind == 1) gain = 0.50;
-    else if (v_kind == 2) gain = 0.62;
+    if (v_kind == 0) gain = 0.54;
+    else if (v_kind == 1) gain = 0.56;
+    else if (v_kind == 2) gain = 0.68;
     else if (v_kind == 3) gain = 0.54;
     else if (v_kind == 8) gain = 0.33;
-    else if (v_kind == 13) gain = 0.62;
-    else if (v_kind == 14) gain = 0.68;
+    else if (v_kind == 13) gain = 0.72;
+    else if (v_kind == 14) gain = 0.78;
     else if (v_kind == 15) gain = 0.64;
     else if (v_kind == 17) gain = 0.45;
     else if (v_kind == 18) gain = 0.82;
@@ -1297,10 +1298,12 @@ export class TreeParticles {
     };
 
     const pickGalaxyRole = (r, a, gen) => {
-      const swirl = Math.sin(a * 2.0 + r * 0.48);
-      if (swirl > 0.25) return gen.rand() < 0.62 ? 0 : 4;
-      if (swirl < -0.25) return gen.rand() < 0.56 ? 2 : (gen.rand() < 0.72 ? 1 : 3);
-      return r < 5.5 ? gen.pick([0, 4, 2, 1]) : gen.pick([0, 2, 4, 1, 3]);
+      const phase = (((a * 2.0 + r * 0.55) % TAU) + TAU) % TAU / TAU;
+      if (gen.rand() < 0.10) return 4;
+      if (phase < 0.25) return gen.rand() < 0.78 ? 0 : 4;
+      if (phase < 0.50) return gen.rand() < 0.78 ? 2 : 1;
+      if (phase < 0.75) return gen.rand() < 0.78 ? 1 : 2;
+      return gen.rand() < 0.78 ? 3 : 2;
     };
 
     for (let i = 0; i < n(52000); i++) {
@@ -1314,8 +1317,8 @@ export class TreeParticles {
       const edge = smooth((r - 10.5) / 6.5);
       const role = pickGalaxyRole(r, a, rng);
       const gain = r < 5.5
-        ? rng.between(0.54, 1.02)
-        : (r < 10.5 ? rng.between(0.32, 0.72) : rng.between(0.14, 0.36) * (1 - edge));
+        ? rng.between(0.64, 1.14)
+        : (r < 10.5 ? rng.between(0.42, 0.86) : rng.between(0.20, 0.48) * (1 - edge));
       r += 0.10 * Math.pow(Math.max(0, r - 10), 2);
       add(r * Math.cos(a), rng.normal(0.02, 0.045), r * Math.sin(a), role, gain, 0.24, rng.between(0.044, 0.092), 0);
     }
@@ -1326,7 +1329,7 @@ export class TreeParticles {
       const edge = smooth((r - 10.5) / 6.5);
       const tRing = clamp((r - 2.4) / 14.2, 0, 1);
       const role = pickGalaxyRole(r, a, rng);
-      const gain = rng.between(0.24, 0.64) * (1.22 - 0.78 * tRing) * (1 - edge * 0.65);
+      const gain = rng.between(0.32, 0.76) * (1.24 - 0.72 * tRing) * (1 - edge * 0.58);
       r += 0.10 * Math.pow(Math.max(0, r - 10), 2);
       add(r * Math.cos(a), rng.normal(0.01, 0.05), r * Math.sin(a), role, gain, 0.18, rng.between(0.042, 0.090), 0);
     }
@@ -1336,11 +1339,15 @@ export class TreeParticles {
       let r = rng.between(2.8, 16.0);
       const a = (arm * Math.PI) / 2 + r * 0.33 + rng.normal(0, 0.11);
       const tRing = clamp((r - 2.4) / 14.2, 0, 1);
-      const f = rng.between(0.26, 0.76) * (1.18 - 0.76 * tRing) * (1 - smooth((r - 10.5) / 6.5) * 0.65);
+      const f = rng.between(0.38, 0.92) * (1.20 - 0.68 * tRing) * (1 - smooth((r - 10.5) / 6.5) * 0.58);
       r += 0.10 * Math.pow(Math.max(0, r - 10), 2);
-      const role = arm % 2 === 0
-        ? (rng.rand() < 0.72 ? 0 : 4)
-        : (rng.rand() < 0.58 ? 2 : (rng.rand() < 0.72 ? 1 : 3));
+      const role = arm === 0
+        ? (rng.rand() < 0.78 ? 0 : 4)
+        : (arm === 1
+          ? (rng.rand() < 0.78 ? 2 : 4)
+          : (arm === 2
+            ? (rng.rand() < 0.78 ? 1 : 0)
+            : (rng.rand() < 0.78 ? 3 : 2)));
       add(r * Math.cos(a), rng.normal(0.04, 0.035), r * Math.sin(a), role, f, 0.20, rng.between(0.046, 0.095), 0);
     }
 

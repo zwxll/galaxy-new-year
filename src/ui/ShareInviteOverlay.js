@@ -8,6 +8,14 @@ export function formatInviteRecipient(rawTo = '') {
   return `To: ${cleaned || '亲爱的你'}`;
 }
 
+export function formatInviteCardSubtitle(rawTo = '', targetYear = 2027) {
+  const cleaned = String(rawTo || '')
+    .trim()
+    .replace(/^to\s*[:：]\s*/i, '')
+    .trim();
+  return `TO: ${cleaned || '亲爱的你'} · ${targetYear} 新年快乐`;
+}
+
 export function getCountdownMeta(age) {
   const digits = String(age ?? '').replace(/\D+/g, '').slice(0, 4);
   const parsed = digits.length === 4 ? Number(digits) : NaN;
@@ -79,6 +87,8 @@ export class ShareInviteOverlay {
     this.meta = getCountdownMeta(this.blessing?.age);
 
     this.recipientEl = this._q('#invite-to-text');
+    this.cardPrevYearEl = this._q('#invite-card-prev-year');
+    this.cardNextYearEl = this._q('#invite-card-next-year');
     this.acceptBtn = this._q('#btn-invite-accept');
     this.envelopeBtn = this._q('#invite-envelope-trigger');
     this.dateEl = this._q('#countdown-date');
@@ -107,36 +117,72 @@ export class ShareInviteOverlay {
     this.timers = [];
   }
 
+  _setDigitStatic(slot, digit) {
+    if (!slot) return;
+    slot.classList?.remove('is-flipping');
+    for (const sel of ['.flip-top span', '.flip-bottom span', '.flip-flap-top span', '.flip-flap-bottom span']) {
+      const span = slot.querySelector?.(sel);
+      if (span) span.textContent = digit;
+    }
+  }
+
+  _flipDigit(slot, fromDigit, toDigit) {
+    if (!slot || fromDigit === toDigit) return;
+    const topSpan = slot.querySelector?.('.flip-top span');
+    const bottomSpan = slot.querySelector?.('.flip-bottom span');
+    const flapTopSpan = slot.querySelector?.('.flip-flap-top span');
+    const flapBottomSpan = slot.querySelector?.('.flip-flap-bottom span');
+
+    if (topSpan) topSpan.textContent = toDigit;
+    if (bottomSpan) bottomSpan.textContent = fromDigit;
+    if (flapTopSpan) flapTopSpan.textContent = fromDigit;
+    if (flapBottomSpan) flapBottomSpan.textContent = toDigit;
+
+    slot.classList?.remove('is-flipping');
+    // Force reflow so consecutive 1s flips replay the keyframe reliably.
+    if (typeof slot.offsetWidth === 'number') void slot.offsetWidth;
+    slot.classList?.add('is-flipping');
+
+    this._schedule(() => {
+      if (bottomSpan) bottomSpan.textContent = toDigit;
+      slot.classList?.remove('is-flipping');
+    }, Math.min(620, Math.max(120, this.stepMs * 0.62)));
+  }
+
+  _getDigitSlots(card) {
+    const tens = card?.querySelector?.('.flip-digit[data-digit="0"]');
+    const ones = card?.querySelector?.('.flip-digit[data-digit="1"]');
+    if (tens && ones) return [tens, ones];
+    return null;
+  }
+
   _setCardStatic(card, value) {
     if (!card) return;
-    card.classList?.remove('is-flipping');
-    for (const sel of ['.flip-top span', '.flip-bottom span', '.flip-flap-top span', '.flip-flap-bottom span']) {
-      const span = card.querySelector?.(sel);
-      if (span) span.textContent = value;
+    const slots = this._getDigitSlots(card);
+    if (!slots) {
+      this._setDigitStatic(card, value);
+      return;
     }
+    const pair = String(value).padStart(2, '0');
+    this._setDigitStatic(slots[0], pair[0]);
+    this._setDigitStatic(slots[1], pair[1]);
   }
 
   _flipCard(card, fromValue, toValue) {
     if (!card || fromValue === toValue) return;
-    const topSpan = card.querySelector?.('.flip-top span');
-    const bottomSpan = card.querySelector?.('.flip-bottom span');
-    const flapTopSpan = card.querySelector?.('.flip-flap-top span');
-    const flapBottomSpan = card.querySelector?.('.flip-flap-bottom span');
-
-    if (topSpan) topSpan.textContent = toValue;
-    if (bottomSpan) bottomSpan.textContent = fromValue;
-    if (flapTopSpan) flapTopSpan.textContent = fromValue;
-    if (flapBottomSpan) flapBottomSpan.textContent = toValue;
-
-    card.classList?.remove('is-flipping');
-    // Force reflow so consecutive 1s flips replay the keyframe reliably.
-    if (typeof card.offsetWidth === 'number') void card.offsetWidth;
-    card.classList?.add('is-flipping');
-
-    this._schedule(() => {
-      if (bottomSpan) bottomSpan.textContent = toValue;
-      card.classList?.remove('is-flipping');
-    }, Math.min(620, Math.max(120, this.stepMs * 0.62)));
+    const slots = this._getDigitSlots(card);
+    if (!slots) {
+      this._flipDigit(card, fromValue, toValue);
+      return;
+    }
+    const fromPair = String(fromValue).padStart(2, '0');
+    const toPair = String(toValue).padStart(2, '0');
+    if (fromPair[0] !== toPair[0]) {
+      this._flipDigit(slots[0], fromPair[0], toPair[0]);
+    }
+    if (fromPair[1] !== toPair[1]) {
+      this._flipDigit(slots[1], fromPair[1], toPair[1]);
+    }
   }
 
   _bindAccept(attach) {
@@ -152,7 +198,13 @@ export class ShareInviteOverlay {
     this.current = { h: '23', m: '59', s: '55' };
 
     if (this.recipientEl) {
-      this.recipientEl.textContent = formatInviteRecipient(this.blessing?.to);
+      this.recipientEl.textContent = formatInviteCardSubtitle(this.blessing?.to, this.meta.targetYear);
+    }
+    if (this.cardPrevYearEl) {
+      this.cardPrevYearEl.textContent = String(this.meta.prevYear);
+    }
+    if (this.cardNextYearEl) {
+      this.cardNextYearEl.textContent = String(this.meta.targetYear);
     }
     if (this.dateEl) this.dateEl.textContent = this.meta.eveDate;
     if (this.captionEl) this.captionEl.textContent = this.meta.eveCaption;

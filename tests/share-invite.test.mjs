@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   formatInviteRecipient,
+  formatInviteCardSubtitle,
   getCountdownMeta,
   ShareInviteOverlay,
 } from '../src/ui/ShareInviteOverlay.js';
@@ -36,7 +37,7 @@ function makeEl(extra = {}) {
   };
 }
 
-function makeFlipCard(initial) {
+function makeDigitSlot(initial) {
   const spans = {
     '.flip-top span': { textContent: initial },
     '.flip-bottom span': { textContent: initial },
@@ -49,12 +50,27 @@ function makeFlipCard(initial) {
   });
 }
 
-test('formatInviteRecipient normalizes TO prefixes and falls back gracefully', () => {
+function makeFlipCard(initial) {
+  const pair = String(initial).padStart(2, '0');
+  const digits = [makeDigitSlot(pair[0]), makeDigitSlot(pair[1])];
+  return makeEl({
+    querySelector: (sel) => {
+      if (sel === '.flip-digit[data-digit="0"]') return digits[0];
+      if (sel === '.flip-digit[data-digit="1"]') return digits[1];
+      return null;
+    },
+    digits,
+  });
+}
+
+test('formatInviteRecipient and formatInviteCardSubtitle normalize TO prefixes', () => {
   assert.equal(formatInviteRecipient('TO: 亲爱的你'), 'To: 亲爱的你');
   assert.equal(formatInviteRecipient('to： 小星 '), 'To: 小星');
   assert.equal(formatInviteRecipient('高桥凉粉'), 'To: 高桥凉粉');
   assert.equal(formatInviteRecipient('   '), 'To: 亲爱的你');
   assert.equal(formatInviteRecipient(''), 'To: 亲爱的你');
+  assert.equal(formatInviteCardSubtitle('TO: 亲爱的全体网友', 2027), 'TO: 亲爱的全体网友 · 2027 新年快乐');
+  assert.equal(formatInviteCardSubtitle('小星', 2028), 'TO: 小星 · 2028 新年快乐');
 });
 
 test('getCountdownMeta returns 2026 lunar eve metadata for 2027 and dynamic weekday for other years', () => {
@@ -70,8 +86,10 @@ test('getCountdownMeta returns 2026 lunar eve metadata for 2027 and dynamic week
   assert.equal(meta2028.newYearCaption, '--2028 新年快乐--');
 });
 
-test('ShareInviteOverlay plays envelope -> 5s flip countdown -> midnight -> complete', () => {
+test('ShareInviteOverlay renders greeting card and flips only the changed seconds ones digit until midnight', () => {
   const recipientEl = makeEl();
+  const prevYearEl = makeEl();
+  const nextYearEl = makeEl();
   const acceptBtn = makeEl();
   const envelopeBtn = makeEl();
   const dateEl = makeEl();
@@ -81,6 +99,8 @@ test('ShareInviteOverlay plays envelope -> 5s flip countdown -> midnight -> comp
   const secondsCard = makeFlipCard('55');
   const map = {
     '#invite-to-text': recipientEl,
+    '#invite-card-prev-year': prevYearEl,
+    '#invite-card-next-year': nextYearEl,
     '#btn-invite-accept': acceptBtn,
     '#invite-envelope-trigger': envelopeBtn,
     '#countdown-date': dateEl,
@@ -137,7 +157,9 @@ test('ShareInviteOverlay plays envelope -> 5s flip countdown -> midnight -> comp
   assert.equal(root.hidden, false);
   assert.equal(root.classList.contains('is-envelope'), true);
   assert.equal(body.classList.contains('invite-active'), true);
-  assert.equal(recipientEl.textContent, 'To: 小星');
+  assert.equal(recipientEl.textContent, 'TO: 小星 · 2027 新年快乐');
+  assert.equal(prevYearEl.textContent, '2026');
+  assert.equal(nextYearEl.textContent, '2027');
   assert.equal(captionEl.textContent, '--2026 杀青快乐--');
 
   acceptBtn.click();
@@ -150,17 +172,36 @@ test('ShareInviteOverlay plays envelope -> 5s flip countdown -> midnight -> comp
   assert.deepEqual(ticks, [5]);
 
   advanceTo(1380);
-  assert.equal(secondsCard.spans['.flip-top span'].textContent, '56');
+  assert.equal(secondsCard.digits[0].spans['.flip-top span'].textContent, '5');
+  assert.equal(secondsCard.digits[1].spans['.flip-top span'].textContent, '6');
+  assert.equal(secondsCard.digits[1].classList.contains('is-flipping'), true);
+  assert.equal(secondsCard.digits[0].classList.contains('is-flipping'), false);
+  assert.equal(minutesCard.digits[1].classList.contains('is-flipping'), false);
+  assert.equal(hoursCard.digits[1].classList.contains('is-flipping'), false);
   assert.deepEqual(ticks, [5, 4]);
 
   advanceTo(4380);
-  assert.equal(secondsCard.spans['.flip-top span'].textContent, '59');
+  assert.equal(secondsCard.digits[0].spans['.flip-top span'].textContent, '5');
+  assert.equal(secondsCard.digits[1].spans['.flip-top span'].textContent, '9');
+  assert.equal(secondsCard.digits[1].classList.contains('is-flipping'), true);
+  assert.equal(secondsCard.digits[0].classList.contains('is-flipping'), false);
+  assert.equal(minutesCard.digits[0].classList.contains('is-flipping'), false);
+  assert.equal(hoursCard.digits[0].classList.contains('is-flipping'), false);
   assert.deepEqual(ticks, [5, 4, 3, 2, 1]);
 
   advanceTo(5380);
-  assert.equal(hoursCard.spans['.flip-top span'].textContent, '00');
-  assert.equal(minutesCard.spans['.flip-top span'].textContent, '00');
-  assert.equal(secondsCard.spans['.flip-top span'].textContent, '00');
+  assert.equal(hoursCard.digits[0].spans['.flip-top span'].textContent, '0');
+  assert.equal(hoursCard.digits[1].spans['.flip-top span'].textContent, '0');
+  assert.equal(minutesCard.digits[0].spans['.flip-top span'].textContent, '0');
+  assert.equal(minutesCard.digits[1].spans['.flip-top span'].textContent, '0');
+  assert.equal(secondsCard.digits[0].spans['.flip-top span'].textContent, '0');
+  assert.equal(secondsCard.digits[1].spans['.flip-top span'].textContent, '0');
+  assert.equal(hoursCard.digits[0].classList.contains('is-flipping'), true);
+  assert.equal(hoursCard.digits[1].classList.contains('is-flipping'), true);
+  assert.equal(minutesCard.digits[0].classList.contains('is-flipping'), true);
+  assert.equal(minutesCard.digits[1].classList.contains('is-flipping'), true);
+  assert.equal(secondsCard.digits[0].classList.contains('is-flipping'), true);
+  assert.equal(secondsCard.digits[1].classList.contains('is-flipping'), true);
   assert.equal(captionEl.textContent, '--2027 新年快乐--');
   assert.equal(dateEl.textContent, '2027年1月1日  元旦');
   assert.equal(root.classList.contains('is-midnight'), true);

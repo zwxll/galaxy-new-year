@@ -315,7 +315,7 @@ export class Experience {
     this.ribbonMesh = new RibbonMesh(this.targetTheme);
     this.sparkBurst = new SparkBurst();
     this.openingCountdown = new OpeningCountdown();
-    this.openingCountdown.setVisible(this.openingActive);
+    this.openingCountdown.setVisible(this.openingActive || this.openingHeld);
     this.scatterBlessings = new ScatterBlessings(this.targetTheme, this.renderer);
     this.shootingStars = [1.5, 4, 6.5].map((delay) => new ShootingStar(delay));
     this.photoWall = new PhotoWall(this.renderer);
@@ -1373,7 +1373,14 @@ export class Experience {
       // 开场星河 3->2->1 倒计时与花树生长动画推进
       const pixelScale = (this.renderH * 0.5) / Math.tan((47 * Math.PI) / 360);
       let openingCamera = null;
-      if (this.openingActive) {
+      if (this.openingHeld) {
+        openingCamera = this.openingCountdown.getCameraState(
+          1.45,
+          this.targetDistance,
+          this._isPortraitPhone()
+        );
+        this.onOpeningProgress(false, 0);
+      } else if (this.openingActive) {
         this.openingElapsed += dt;
         openingCamera = this.openingCountdown.getCameraState(
           this.openingElapsed,
@@ -1455,9 +1462,13 @@ export class Experience {
         if (Math.abs(openingCamera.roll) > 0.0005) {
           this.camera.rotateZ(openingCamera.roll);
         }
-        this.openingCountdown.update(this.openingElapsed, this.camera, pixelScale, {
-          onDigit: (digit) => this.onCountdownTick?.(digit),
-        });
+        if (this.openingHeld) {
+          this.openingCountdown.updatePreview(this.elapsed, this.camera, pixelScale);
+        } else {
+          this.openingCountdown.update(this.openingElapsed, this.camera, pixelScale, {
+            onDigit: (digit) => this.onCountdownTick?.(digit),
+          });
+        }
       } else {
         this.camera.up.set(0, 1, 0);
         this._updateCamera();

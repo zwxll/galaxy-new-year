@@ -2338,6 +2338,85 @@ export class OpeningCountdown {
     }
   }
 
+  updatePreview(elapsed, camera, pixelScale) {
+    this.group.visible = true;
+    const t = 1.45;
+    const rivZ = -elapsed * ROAD_SPEED;
+    const bkZ = elapsed * 2.4;
+    const strZ = elapsed * 4.8;
+
+    this.roadUniforms.u_time.value = elapsed;
+    this.roadUniforms.u_pixelScale.value = pixelScale;
+    this.roadUniforms.u_roadFlowZ.value = rivZ;
+    this.roadUniforms.u_vortex.value = 0;
+    this.roadUniforms.u_impactAge.value = -1;
+    this.roadUniforms.u_roadAlpha.value = 1;
+
+    this.bokehUniforms.u_pixelScale.value = pixelScale;
+    this.bokehUniforms.u_flowZ.value = bkZ;
+    this.bokehUniforms.u_alpha.value = 1;
+
+    this.streakUniforms.u_flowZ.value = strZ;
+    this.streakUniforms.u_alpha.value = 0.62;
+
+    this.vortexArcUniforms.u_time.value = elapsed;
+    this.vortexArcUniforms.u_vortex.value = 0;
+    this.vortexArcUniforms.u_alpha.value = 0;
+
+    camera.updateMatrixWorld?.();
+    const camDir = this._camDir;
+    camera.getWorldDirection(camDir);
+    const view = this._view.copy(camDir).setY(0);
+    const horizLen = view.length();
+    if (horizLen > 1e-5) view.divideScalar(horizLen);
+    else view.set(0, 0, 1);
+    this.skyGroup.rotation.y = Math.atan2(view.x, view.z);
+    this.skyGroup.position.y = -4.0;
+
+    if (this.countdownTitle) {
+      this.countdownTitle.pts.visible = false;
+      this.countdownTitle.glints.visible = false;
+    }
+    this.digitGlowMesh.visible = false;
+    this.digitGlowUniforms.u_alpha.value = 0;
+    for (const slot of COUNTDOWN_SLOTS) {
+      const entry = this.digits[slot.digit];
+      entry.pts.visible = false;
+      entry.glints.visible = false;
+    }
+
+    this.skyStarUniforms.u_time.value = elapsed;
+    this.skyStarUniforms.u_pixelScale.value = pixelScale;
+    this.skyStarUniforms.u_alpha.value = 1;
+
+    this.skyFireworkUniforms.u_alpha.value = 0;
+    this.skyFireworkLines.visible = false;
+    this.skyFireworkEmbers.visible = false;
+
+    this.skyPetalUniforms.u_time.value = elapsed;
+    this.skyPetalUniforms.u_pixelScale.value = pixelScale;
+    this.skyPetalUniforms.u_alpha.value = 0.88;
+
+    this.trailUniforms.u_pixelScale.value = pixelScale;
+    const pNow = streamPosAt(t, 0);
+    this._sheepVelocity[0] = 0;
+    this._sheepVelocity[1] = 0;
+    this._sheepVelocity[2] = FORWARD_SPEED;
+
+    this.roadAuroraUniforms.u_time.value = elapsed;
+    this.roadAuroraUniforms.u_roadFlowZ.value = rivZ;
+    this.roadAuroraUniforms.u_alpha.value = 1;
+
+    this.sheep.update(elapsed, camera, pixelScale, pNow, this._sheepVelocity, 1.0);
+    this._updateCometTrails(t, 1.0, 0, pNow);
+    for (const rib of this.silkRibbons) {
+      rib.uniforms.u_time.value = elapsed;
+    }
+
+    this.impactUniforms.u_intensity.value = 0;
+    this.shockwaveUniforms.u_alpha.value = 0;
+  }
+
   dispose() {
     this._disposed = true;
     this.roadGeom.dispose();
