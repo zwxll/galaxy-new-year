@@ -7,6 +7,7 @@ import {
   ScatterBlessings,
   buildBlessingLayout,
 } from '../src/scene/ScatterBlessings.js';
+import { TreeParticles } from '../src/scene/TreeParticles.js';
 
 test('buildBlessingLayout produces staggered hero, 5 featured, and 44 fast-swirling literary phrases with valid 3D coordinates', () => {
   const layout = buildBlessingLayout('2027', []);
@@ -158,4 +159,50 @@ test('ScatterBlessings shares uniforms across entries with distinct atlas uvRect
   }
 
   blessings.dispose();
+});
+
+test('TreeParticles creates volumetric 3D scatter heart with dual rings, toggles visibility by scatter/focus, and disposes cleanly', () => {
+  const tree = new TreeParticles(THEMES.classicEmerald);
+  assert.ok(tree.scatterHeartPoints, 'expected scatterHeartPoints');
+  const posAttr = tree.scatterHeartGeometry.getAttribute('position');
+  const roleAttr = tree.scatterHeartGeometry.getAttribute('aRole');
+  assert.ok(
+    posAttr.count >= 9000,
+    `expected at least 9000 detailed heart and ring particles, got ${posAttr.count}`
+  );
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (let i = 0; i < posAttr.count; i++) {
+    if (roleAttr.getX(i) === 4) {
+      const x = posAttr.getX(i);
+      const y = posAttr.getY(i);
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+      if (y < minY) minY = y;
+      if (y > maxY) maxY = y;
+    }
+  }
+  assert.ok(maxX - minX > 7.0, `expected wide heart contour > 7.0, got ${(maxX - minX).toFixed(2)}`);
+  assert.ok(maxY - minY > 6.5, `expected tall heart contour > 6.5, got ${(maxY - minY).toFixed(2)}`);
+  assert.equal(tree.scatterHeartPoints.visible, false);
+
+  tree.update(0.016, 1.0, 500, 0.0, 1.0, -1, 0, -1, 0);
+  assert.equal(tree.scatterHeartPoints.visible, false, 'hidden in TREE mode');
+
+  tree.update(0.016, 1.5, 500, 1.0, 1.0, -1, 0, -1, 0);
+  assert.equal(tree.scatterHeartPoints.visible, true, 'visible in SCATTER mode');
+
+  const dimBefore = tree.scatterHeartUniforms.u_focusDim.value;
+  tree.update(0.15, 2.0, 500, 1.0, 1.0, -1, 0, -1, 1);
+  assert.ok(
+    tree.scatterHeartUniforms.u_focusDim.value > dimBefore,
+    'u_focusDim should increase when focusing'
+  );
+
+  tree.setTreeVisible(false);
+  assert.equal(tree.scatterHeartPoints.visible, false, 'hidden when tree is hidden');
+
+  tree.dispose();
 });

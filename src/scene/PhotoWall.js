@@ -845,17 +845,18 @@ export class PhotoWall {
       return;
     }
 
-    const introReveal = smoothstep(0.68, 0.96, introProgress);
+    const introReveal = smoothstep(0.74, 0.98, introProgress);
     if (introReveal <= 0.001) {
       for (const item of this.items) item.hasOrbitInit = false;
       this.anyOpacityVisible = false;
       this.group.visible = false;
+      this._lastIntroProgress = introProgress;
       return;
     }
     this.group.visible = true;
 
     const morph = smoothstep(0.0, 1.0, scatterFactor);
-    const orbitUnfurl = 0.32 + 0.68 * smoothstep(0.28, 0.84, introProgress);
+    const orbitUnfurl = 0.32 + 0.68 * smoothstep(0.36, 0.92, introProgress);
     const scatterReveal = smoothstep(0.18, 0.72, scatterFactor);
     const spinScatter = elapsed * 0.025;
     const cosS = Math.cos(spinScatter);
@@ -948,7 +949,7 @@ export class PhotoWall {
         item.cardGroup.scale.setScalar(targetScale);
         item.hasOrbitInit = true;
       } else if (mode === 'TREE' && morph < 0.002 && !isFocused) {
-        if (item.cardGroup.position.distanceToSquared(targetPos) < 0.16 || introProgress < 0.99) {
+        if (item.cardGroup.position.distanceToSquared(targetPos) < 0.16 || introProgress < 0.99 || (this._lastIntroProgress ?? 0) < 0.99) {
           item.cardGroup.position.copy(targetPos);
         } else {
           item.cardGroup.position.lerp(targetPos, 1 - Math.exp(-dt * 9.0));
@@ -1001,6 +1002,7 @@ export class PhotoWall {
 
     this.anyOpacityVisible = maxOpacity > 0.004;
     this.group.visible = this.anyOpacityVisible;
+    this._lastIntroProgress = introProgress;
   }
 
   dispose() {

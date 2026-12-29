@@ -279,6 +279,105 @@ const COUNTDOWN_TITLE_COLOR = [2.20, 1.84, 0.88];
 const COUNTDOWN_TITLE_ACCENT = [0.78, 1.96, 1.18];
 const TITLE_FONT = '400 104px "Ma Shan Zheng", "Long Cang", "STKaiti", "KaiTi", serif';
 const DIGIT_FONT = 'italic 400 198px "Ma Shan Zheng", "Long Cang", "STKaiti", "KaiTi", Georgia, serif';
+const PATH_YEAR_FONT = 'italic 500 172px "Cormorant Garamond", "Songti SC", "STKaiti", "KaiTi", "Noto Serif SC", Georgia, serif';
+
+function parseOpeningYear(ageText) {
+  const digits = String(ageText ?? '').replace(/\D+/g, '').slice(0, 4);
+  const parsed = digits.length === 4 ? Number(digits) : NaN;
+  const endNum = Number.isInteger(parsed) && parsed >= 1970 && parsed <= 9999 ? parsed : 2027;
+  return String(endNum);
+}
+
+const PATH_YEAR_VS = /* glsl */ `
+uniform float u_time;
+uniform float u_pixelScale;
+uniform float u_alpha;
+uniform float u_disperse;
+uniform vec2 u_scaleXY;
+uniform float u_depthSpan;
+
+attribute vec2 aLocalXZ;
+attribute vec3 aScatter;
+attribute vec4 aMeta; // x: size, y: brightness, z: twPhase, w: twFreq
+attribute vec3 aColor;
+
+out vec3 v_color;
+out float v_alpha;
+
+void main() {
+  if (u_alpha <= 0.002) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    gl_PointSize = 0.0;
+    return;
+  }
+  float dK = u_disperse * u_disperse;
+  float depthNorm = clamp(aScatter.z * 0.25, -0.5, 0.5);
+  float wx = aLocalXZ.x * u_scaleXY.x + aScatter.x * dK * 1.15;
+  float wy = aLocalXZ.y * u_scaleXY.y + aScatter.y * dK * 0.95 + sin(u_time * 1.4 + aMeta.z) * 0.015;
+  float wz = depthNorm * u_depthSpan + aScatter.z * dK * 0.85;
+
+  vec4 clip = projectionMatrix * modelViewMatrix * vec4(wx, wy, wz, 1.0);
+  gl_Position = clip;
+  float twk = 0.78 + 0.22 * pow(max(1e-4, 0.5 + 0.5 * sin(u_time * aMeta.w * 0.8 + aMeta.z)), 1.4);
+  float depthShade = mix(0.68, 1.18, depthNorm + 0.5);
+  float distSc = clamp(18.5 / max(clip.w, 3.0), 0.72, 1.55);
+  vec3 tint = mix(vec3(0.96, 0.78, 0.40), vec3(1.18, 1.08, 0.84), depthNorm + 0.5);
+  v_color = aColor * tint * aMeta.y * depthShade * twk;
+  v_alpha = u_alpha;
+  gl_PointSize = clamp(aMeta.x * u_pixelScale * 0.36 * distSc / max(clip.w, 1.5), 2.2, 6.4);
+}
+`;
+
+const PATH_YEAR_FS = /* glsl */ `
+in vec3 v_color;
+in float v_alpha;
+out vec4 fragColor;
+
+void main() {
+  if (v_alpha <= 0.004) discard;
+  vec2 p = gl_PointCoord * 2.0 - 1.0;
+  float r2 = dot(p, p);
+  if (r2 > 1.0) discard;
+  float g = 0.92 * exp(-r2 * 9.5) + 0.12 * exp(-r2 * 2.6);
+  float a = g * v_alpha * 0.78;
+  fragColor = vec4(v_color * a, a);
+}
+`;
+
+const PATH_YEAR_GLINT_VS = /* glsl */ `
+uniform float u_time;
+uniform float u_pixelScale;
+uniform float u_alpha;
+uniform float u_disperse;
+uniform vec2 u_scaleXY;
+uniform float u_depthSpan;
+uniform vec3 u_color;
+
+attribute vec2 aLocalXZ;
+attribute float aPhase;
+
+out vec3 v_color;
+out float v_alpha;
+
+void main() {
+  if (u_alpha <= 0.002) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    gl_PointSize = 0.0;
+    return;
+  }
+  float tw = pow(max(1e-4, sin(u_time * 5.8 + aPhase)), 2.2);
+  float keep = max(0.0, 1.0 - u_disperse * 1.15);
+  float wx = aLocalXZ.x * u_scaleXY.x;
+  float wy = aLocalXZ.y * u_scaleXY.y;
+  float wz = sin(aPhase * 3.1) * u_depthSpan * 0.35;
+
+  vec4 clip = projectionMatrix * modelViewMatrix * vec4(wx, wy, wz, 1.0);
+  gl_Position = clip;
+  v_color = mix(u_color, vec3(1.45, 1.28, 0.88), 0.48) * (0.58 + 1.15 * tw);
+  v_alpha = u_alpha * keep * (0.24 + 0.46 * tw);
+  gl_PointSize = clamp((0.32 + 0.56 * tw) * u_pixelScale * 0.38 / max(clip.w, 2.0), 4.0, 20.0);
+}
+`;
 
 function sampleLabelCloud(text, colRgb, options = {}) {
   const {
@@ -1356,6 +1455,9 @@ export class OpeningCountdown {
     // 5b. Prismatic Rainbow-Aurora Road Light Surface ("彩光")
     this._buildRoadAurora();
 
+    // 5b2. Big Bright 3D-Particle Year Marker (2027) along Golden Ram's path
+    this._buildPathYearMarkers('2027');
+
     // 5c. Festive Night-Sky Background (Twinkling Stars + Distant Fireworks + Drifting Blossom Petals)
     this._buildSkyStars();
     this._buildSkyFireworks();
@@ -1375,6 +1477,7 @@ export class OpeningCountdown {
     this.group.add(
       this.skyGroup,
       this.roadAuroraMesh,
+      this.pathYearGroup,
       this.roadPoints,
       this.bokehPoints,
       this.streakLines,
@@ -1509,6 +1612,7 @@ export class OpeningCountdown {
     });
     this.vortexArcs = new THREE.LineSegments(geom, mat);
     this.vortexArcs.frustumCulled = false;
+    this.vortexArcs.visible = false;
     this._disposables.push(geom, mat);
   }
 
@@ -1862,6 +1966,138 @@ export class OpeningCountdown {
     this._disposables.push(geom, mat);
   }
 
+  _disposePathYearMarkers() {
+    if (!this.pathYearMarker) return;
+    for (const d of this.pathYearMarker.disposables || []) d.dispose?.();
+    this.pathYearGroup?.remove(this.pathYearMarker.root);
+    this.pathYearMarker = null;
+  }
+
+  _buildPathYearMarkers(endYear = '2027') {
+    if (!this.pathYearGroup) {
+      this.pathYearGroup = new THREE.Group();
+      this.pathYearGroup.frustumCulled = false;
+    }
+    this._disposePathYearMarkers();
+
+    const yearColor = [1.55, 1.18, 0.48];
+    const cloud = sampleLabelCloud(Array.from(endYear).join('\u2009'), yearColor, {
+      width: 768,
+      height: 260,
+      font: PATH_YEAR_FONT,
+      yOffset: 6,
+      nEdge: 8000,
+      nFill: 5300,
+      nWake: 1200,
+      nHero: 24,
+      seed: 202788,
+      accentRgb: [0.58, 1.38, 0.82],
+      edgeSpread: 0.0025,
+    });
+
+    const uniforms = {
+      u_time: { value: 0 },
+      u_pixelScale: { value: 500 },
+      u_alpha: { value: 0.85 },
+      u_disperse: { value: 0 },
+      u_scaleXY: { value: new THREE.Vector2(11.6, 4.00) },
+      u_depthSpan: { value: 0.95 },
+    };
+    const glintUniforms = {
+      u_time: { value: 0 },
+      u_pixelScale: { value: 500 },
+      u_alpha: { value: 0.85 },
+      u_disperse: { value: 0 },
+      u_scaleXY: { value: new THREE.Vector2(11.6, 4.00) },
+      u_depthSpan: { value: 0.95 },
+      u_color: { value: new THREE.Vector3(...yearColor) },
+    };
+
+    const mat = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      uniforms,
+      vertexShader: PATH_YEAR_VS,
+      fragmentShader: PATH_YEAR_FS,
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const glintMat = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      uniforms: glintUniforms,
+      vertexShader: PATH_YEAR_GLINT_VS,
+      fragmentShader: STAR_FLARE_FS,
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+      blending: THREE.AdditiveBlending,
+    });
+
+    const pts = new THREE.Points(cloud.geom, mat);
+    pts.renderOrder = 1;
+    pts.frustumCulled = false;
+
+    const glints = new THREE.Points(cloud.heroGeom, glintMat);
+    glints.renderOrder = 2;
+    glints.frustumCulled = false;
+
+    const basePos = [-0.35, ROAD_Y + 2.85, RUN_END + 8.60];
+    const root = new THREE.Group();
+    root.position.set(basePos[0], basePos[1], basePos[2]);
+    root.frustumCulled = false;
+    root.add(pts, glints);
+    this.pathYearGroup.add(root);
+
+    this.pathYearMarker = {
+      endYear,
+      root,
+      pts,
+      glints,
+      cloud,
+      uniforms,
+      glintUniforms,
+      basePos,
+      disposables: [cloud.geom, cloud.heroGeom, mat, glintMat],
+    };
+  }
+
+  setYear(ageText) {
+    const endYear = parseOpeningYear(ageText);
+    if (this.pathYearMarker && this.pathYearMarker.endYear === endYear) return;
+    this._buildPathYearMarkers(endYear);
+  }
+
+  _updatePathYearMarkers(t, camera, pixelScale = 500, frozen = false) {
+    const m = this.pathYearMarker;
+    if (!m || !this.pathYearGroup) return;
+
+    const alpha = frozen
+      ? 0.95
+      : lerp(0.85, 1.05, smoothstep(0.6, COUNTDOWN_END, t))
+        * (1 - smoothstep(COUNTDOWN_END + 0.30, VORTEX_START + 0.72, t));
+    const disperse = frozen ? 0 : smoothstep(COUNTDOWN_END + 0.15, VORTEX_START + 0.65, t);
+    const visible = alpha > 0.005;
+    m.root.visible = visible;
+    if (!visible) return;
+
+    const breath = frozen ? 0 : 0.06 * Math.sin(t * 1.9);
+    m.root.position.set(m.basePos[0], m.basePos[1] + breath, m.basePos[2]);
+    if (camera?.position) {
+      const yaw = Math.atan2(camera.position.x - m.basePos[0], camera.position.z - m.basePos[2]);
+      m.root.rotation.set(0, yaw + 0.16, 0);
+    }
+    const timeVal = frozen ? 1.45 : t;
+    m.uniforms.u_time.value = timeVal;
+    m.uniforms.u_pixelScale.value = pixelScale;
+    m.uniforms.u_alpha.value = alpha;
+    m.uniforms.u_disperse.value = disperse;
+    m.glintUniforms.u_time.value = timeVal;
+    m.glintUniforms.u_pixelScale.value = pixelScale;
+    m.glintUniforms.u_alpha.value = alpha;
+    m.glintUniforms.u_disperse.value = disperse;
+  }
+
   _buildImpactAndShockwave() {
     const flashGeom = new THREE.BufferGeometry();
     flashGeom.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.25, 0], 3));
@@ -1953,6 +2189,7 @@ export class OpeningCountdown {
     });
     this.shockwavePoints = new THREE.Points(swGeom, swMat);
     this.shockwavePoints.frustumCulled = false;
+    this.shockwavePoints.visible = false;
 
     this._disposables.push(flashGeom, flashMat, swGeom, swMat);
   }
@@ -2235,8 +2472,8 @@ export class OpeningCountdown {
 
     this.vortexArcUniforms.u_time.value = t;
     this.vortexArcUniforms.u_vortex.value = vortex;
-    this.vortexArcUniforms.u_alpha.value = smoothstep(VORTEX_START + 0.15, VORTEX_START + 0.72, t)
-      * (1 - smoothstep(OPENING_IMPACT_T - 0.35, OPENING_IMPACT_T + 0.05, t)) * 0.85;
+    this.vortexArcUniforms.u_alpha.value = 0;
+    this.vortexArcs.visible = false;
 
     // Update centered upright countdown title ("过年倒计时") & active digit ('3' -> '2' -> '1')
     let activeSlot = null;
@@ -2307,6 +2544,7 @@ export class OpeningCountdown {
     this.roadAuroraUniforms.u_time.value = t;
     this.roadAuroraUniforms.u_roadFlowZ.value = rivZ;
     this.roadAuroraUniforms.u_alpha.value = roadAlpha * (1 - smoothstep(VORTEX_START, OPENING_IMPACT_T + 0.10, t));
+    this._updatePathYearMarkers(t, camera, pixelScale, false);
 
     if (streamAlpha > 0.002) {
       const ramAlpha = 1 - smoothstep(COUNTDOWN_END, COUNTDOWN_END + 0.40, t);
@@ -2327,25 +2565,17 @@ export class OpeningCountdown {
       this.impactUniforms.u_intensity.value = 0;
     }
 
-    const swDt = t - OPENING_IMPACT_T;
-    if (swDt >= 0 && swDt <= 0.95) {
-      const swAlpha = smoothstep(0.0, 0.05, swDt) * (1 - smoothstep(0.32, 0.92, swDt)) * 1.15;
-      this.shockwaveUniforms.u_pixelScale.value = pixelScale;
-      this.shockwaveUniforms.u_dt.value = swDt;
-      this.shockwaveUniforms.u_alpha.value = swAlpha;
-    } else {
-      this.shockwaveUniforms.u_alpha.value = 0;
-    }
+    this.shockwaveUniforms.u_dt.value = -1;
+    this.shockwaveUniforms.u_alpha.value = 0;
+    this.shockwavePoints.visible = false;
   }
 
-  updatePreview(elapsed, camera, pixelScale) {
+  updatePreview(_elapsed, camera, pixelScale) {
     this.group.visible = true;
     const t = 1.45;
-    const rivZ = -elapsed * ROAD_SPEED;
-    const bkZ = elapsed * 2.4;
-    const strZ = elapsed * 4.8;
+    const { rivZ, bkZ, strZ } = computeRoadFlowZ(t);
 
-    this.roadUniforms.u_time.value = elapsed;
+    this.roadUniforms.u_time.value = t;
     this.roadUniforms.u_pixelScale.value = pixelScale;
     this.roadUniforms.u_roadFlowZ.value = rivZ;
     this.roadUniforms.u_vortex.value = 0;
@@ -2359,7 +2589,7 @@ export class OpeningCountdown {
     this.streakUniforms.u_flowZ.value = strZ;
     this.streakUniforms.u_alpha.value = 0.62;
 
-    this.vortexArcUniforms.u_time.value = elapsed;
+    this.vortexArcUniforms.u_time.value = t;
     this.vortexArcUniforms.u_vortex.value = 0;
     this.vortexArcUniforms.u_alpha.value = 0;
 
@@ -2385,7 +2615,7 @@ export class OpeningCountdown {
       entry.glints.visible = false;
     }
 
-    this.skyStarUniforms.u_time.value = elapsed;
+    this.skyStarUniforms.u_time.value = t;
     this.skyStarUniforms.u_pixelScale.value = pixelScale;
     this.skyStarUniforms.u_alpha.value = 1;
 
@@ -2393,7 +2623,7 @@ export class OpeningCountdown {
     this.skyFireworkLines.visible = false;
     this.skyFireworkEmbers.visible = false;
 
-    this.skyPetalUniforms.u_time.value = elapsed;
+    this.skyPetalUniforms.u_time.value = t;
     this.skyPetalUniforms.u_pixelScale.value = pixelScale;
     this.skyPetalUniforms.u_alpha.value = 0.88;
 
@@ -2403,14 +2633,15 @@ export class OpeningCountdown {
     this._sheepVelocity[1] = 0;
     this._sheepVelocity[2] = FORWARD_SPEED;
 
-    this.roadAuroraUniforms.u_time.value = elapsed;
+    this.roadAuroraUniforms.u_time.value = t;
     this.roadAuroraUniforms.u_roadFlowZ.value = rivZ;
     this.roadAuroraUniforms.u_alpha.value = 1;
+    this._updatePathYearMarkers(t, camera, pixelScale, true);
 
-    this.sheep.update(elapsed, camera, pixelScale, pNow, this._sheepVelocity, 1.0);
+    this.sheep.update(t, camera, pixelScale, pNow, this._sheepVelocity, 1.0);
     this._updateCometTrails(t, 1.0, 0, pNow);
     for (const rib of this.silkRibbons) {
-      rib.uniforms.u_time.value = elapsed;
+      rib.uniforms.u_time.value = t;
     }
 
     this.impactUniforms.u_intensity.value = 0;
@@ -2436,6 +2667,7 @@ export class OpeningCountdown {
       this.countdownTitle.cloud.heroGeom.dispose();
     }
     this.sheep?.dispose();
+    this._disposePathYearMarkers();
     for (const item of this._disposables) {
       item.dispose?.();
     }

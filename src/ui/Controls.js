@@ -406,6 +406,10 @@ export class Controls {
       t += 120;
     });
 
+    const totalBlessingMs = lastCharacterAt + 3000;
+    const syncDurationSec = Math.max(2.6, Math.min(5.6, (totalBlessingMs - 1400) / 1000));
+    this.experience.startYearTransition?.(syncDurationSec);
+
     // 最后一个字出现后淡出 3 秒，再检查是否有内容可播放。
     schedule(() => {
       cursor.remove();
@@ -413,17 +417,21 @@ export class Controls {
       this.introPoetry.classList.remove('is-visible');
       schedule(async () => {
         this._clearIntroPoetry();
-        if (!this._hasCustomBlessing()) {
-          const finaleRunId = this.poetryRunId;
+        this.experience.completeYearTransition?.();
+        const customBlessing = this._hasCustomBlessing();
+        const finaleRunId = this.poetryRunId;
+        if (!customBlessing && this.storedPhotosReady) {
           await this.storedPhotosReady;
           if (finaleRunId !== this.poetryRunId) return;
-          const userPhotos = this.experience.photoWall.getUserItems
-            ? this.experience.photoWall.getUserItems()
-            : this.experience.photoWall.items.filter((photo) => !photo.isDemo);
-          if (this.experience.mode !== 'TREE' || !userPhotos.some(photo => photo.dataUrl)) {
-            this._setOpeningPlaying(false);
-            return;
-          }
+        }
+        const userPhotos = this.experience.photoWall.getUserItems
+          ? this.experience.photoWall.getUserItems()
+          : this.experience.photoWall.items.filter((photo) => !photo.isDemo);
+        const hasUserPhotos = userPhotos.some((photo) => photo.dataUrl);
+        if (!customBlessing && !hasUserPhotos) {
+          if (this.experience.mode === 'TREE') this.experience.startPhotoFireworks();
+          this._setOpeningPlaying(false);
+          return;
         }
         if (this.experience.mode !== 'TREE') {
           this._setOpeningPlaying(false);
@@ -871,8 +879,9 @@ export class Controls {
   }
 
   startFireworks() {
-    if (this.experience.photoFireworks.playing || !this.experience.startPhotoFireworks()) return;
     this.cancelIntroPoetry();
+    this.finale?.cancel?.();
+    if (this.experience.photoFireworks.playing || !this.experience.startPhotoFireworks()) return;
     if (this.experience.mobile || this.viewportW <= 820) this.setToolbarHidden(true);
   }
 

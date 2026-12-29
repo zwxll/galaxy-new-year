@@ -100,7 +100,40 @@ test('classicEmerald is the default emerald green-gold theme and opening hides f
   assert.equal(opening.skyFireworkEmbers.visible, false, 'opening sky embers should be hidden');
   assert.equal(opening.skyFireworkUniforms.u_alpha.value, 0);
 
+  opening.update(OPENING_IMPACT_T + 0.15, camera, 600);
+  assert.equal(opening.shockwavePoints.visible, false, 'post-ram shockwave rings should remain hidden');
+  assert.equal(opening.shockwaveUniforms.u_alpha.value, 0);
+  assert.equal(opening.vortexArcs.visible, false, 'post-ram vortex arcs should remain hidden');
+
   opening.dispose();
+});
+
+test('OpeningCountdown renders big bright 3D-particle 2027 marker only and updates with setYear', () => {
+  const opening = new OpeningCountdown();
+  const camera = new THREE.PerspectiveCamera(47, 16 / 9, 0.1, 180);
+  camera.position.set(0, 4.2, -14);
+  camera.lookAt(0, 0.6, 2);
+  camera.updateMatrixWorld();
+
+  assert.equal(opening.pathYearMarkers, undefined);
+  assert.equal(opening.pathYearMarker.endYear, '2027');
+  assert.ok(opening.pathYearMarker.pts.geometry.getAttribute('position').count >= 12000);
+  assert.ok(opening.pathYearMarker.glints.geometry.getAttribute('position').count >= 16);
+
+  opening.update(1.45, camera, 600);
+  assert.equal(opening.pathYearMarker.root.visible, true);
+  assert.ok(opening.pathYearMarker.uniforms.u_alpha.value > 0.8);
+
+  opening.updatePreview(99, camera, 600);
+  assert.equal(opening.pathYearMarker.root.visible, true);
+  assert.equal(opening.pathYearMarker.uniforms.u_alpha.value, 0.95);
+  assert.equal(opening.pathYearMarker.uniforms.u_disperse.value, 0);
+
+  opening.setYear('2028');
+  assert.equal(opening.pathYearMarker.endYear, '2028');
+
+  opening.dispose();
+  assert.equal(opening.pathYearMarker, null);
 });
 
 test('Fleece is a continuous surface from rump to muzzle with matching neck and head weights', () => {

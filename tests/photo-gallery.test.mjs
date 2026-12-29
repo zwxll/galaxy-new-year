@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
 import { Experience } from '../src/scene/Experience.js';
@@ -556,7 +557,7 @@ test('PhotoWall hides completely with zero photos and locks new photos directly 
   const item = wall.items[0];
   const expectedPartial = new THREE.Vector3();
   const partialIntro = 0.78;
-  const tSmooth = Math.max(0, Math.min(1, (partialIntro - 0.28) / (0.84 - 0.28)));
+  const tSmooth = Math.max(0, Math.min(1, (partialIntro - 0.36) / (0.92 - 0.36)));
   const unfurl = 0.32 + 0.68 * (tSmooth * tSmooth * (3 - 2 * tSmooth));
   computeOrbitPosition(item.orbitR * unfurl, item.orbitAngle + 2.0 * orbitSpeedForTier(item.orbitTier), expectedPartial);
 
@@ -613,4 +614,30 @@ test('Time hourglass renders both 2026 and 2027 chambers and keeps particle coun
   tree.setAge('2028年');
   assert.equal(tree.particleCount, count2027);
   tree.dispose();
+});
+
+test('TreeParticles updates u_yearProgress for synchronized 2026 drain and 2027 ignite', () => {
+  const tree = new TreeParticles(THEMES.classicEmerald);
+  assert.equal(tree.uniforms.u_yearProgress.value, 0);
+  tree.update(0.016, 1.0, 500, 0, 1, -1, 0, 0.5);
+  assert.equal(tree.uniforms.u_yearProgress.value, 0.5);
+  tree.update(0.016, 1.5, 500, 0, 1, -1, 0, 1);
+  assert.equal(tree.uniforms.u_yearProgress.value, 1);
+  tree.update(0.016, 2.0, 500, 0, 1);
+  assert.equal(tree.uniforms.u_yearProgress.value, -1);
+  tree.dispose();
+});
+
+test('hourglass emergence rises bottom-to-top after vortex impact with unhurried duration', () => {
+  const treeSrc = readFileSync(new URL('../src/scene/TreeParticles.js', import.meta.url), 'utf8');
+  const expSrc = readFileSync(new URL('../src/scene/Experience.js', import.meta.url), 'utf8');
+  assert.ok(treeSrc.includes('mix(-0.06, 1.06, smoothstep(0.06, 0.82, u_intro))'));
+  assert.ok(expSrc.includes('const HOURGLASS_RISE_T = OPENING_IMPACT_T - 0.15;'));
+  assert.ok(expSrc.includes('this.introDuration = 4.2;'));
+  assert.ok(treeSrc.includes('(position.y - 6.985) / 1.15'));
+  assert.ok(treeSrc.includes('(position.y - 1.030) / 1.28'));
+  assert.ok(treeSrc.includes('smoothstep(drainLine - 0.08, drainLine + 0.08, hTop)'));
+  assert.ok(treeSrc.includes('smoothstep(fillLine - 0.08, fillLine + 0.08, hBot)'));
+  assert.ok(treeSrc.includes('mix(0.20, 1.75, yearLit)'));
+  assert.ok(treeSrc.includes('mix(0.14, 1.90, yearLit)'));
 });

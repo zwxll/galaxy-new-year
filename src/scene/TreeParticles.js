@@ -172,6 +172,7 @@ uniform float u_scatter;
 uniform float u_scatterTwist;
 uniform float u_countdown;
 uniform float u_countdownRestore;
+uniform float u_yearProgress;
 uniform bool u_treeVisible;
 uniform highp sampler2D u_digits;
 uniform float u_intro;
@@ -285,39 +286,40 @@ void main() {
     if (kind == 4 || kind == 5 || kind == 12) {
       introFade = smoothstep(0.0, 0.22, u_intro);
     } else if (kind == 0 || kind == 6 || kind == 7 || kind == 13 || kind == 14 || kind == 17) {
-      float floorP = smoothstep(0.0, 0.42, u_intro);
+      float floorP = smoothstep(0.0, 0.34, u_intro);
       if (floorP <= 0.001) {
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         gl_PointSize = 0.0;
         return;
       }
-      pTree.xz = rot2(pTree.xz * mix(0.76, 1.0, floorP), (1.0 - floorP) * 1.1);
+      pTree.xz = rot2(pTree.xz * mix(0.08, 1.0, floorP), (1.0 - floorP) * 2.1);
       introFade = floorP;
-      introScale = mix(0.65, 1.0, floorP);
+      introScale = mix(0.45, 1.0, floorP);
     } else {
-      float h = clamp((position.y - 0.18) / 9.33, 0.0, 1.0);
-      float front = smoothstep(0.0, 0.72, u_intro);
-      float appear = smoothstep(h - 0.24, h + 0.04, front * 1.24) * smoothstep(0.0, 0.08, u_intro);
+      float yRef = (kind == 16) ? pTree.y : position.y;
+      float h = clamp((yRef - 0.18) / 9.33, 0.0, 1.0);
+      float front = mix(-0.06, 1.06, smoothstep(0.06, 0.82, u_intro));
+      float appear = smoothstep(h - 0.06, h + 0.05, front);
       if (appear <= 0.001) {
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         gl_PointSize = 0.0;
         return;
       }
-      float e = smoothstep(0.0, 1.0, appear);
+      float leadEnv = 1.0 - smoothstep(0.82, 0.96, u_intro);
       if (kind == 15) {
-        pTree.y -= (1.0 - e) * 0.45;
-        introFade = e;
-        introScale = mix(0.55, 1.0, e);
-        introLead = sin(e * 3.14159265) * 1.35;
-      } else {
-        float swirlAngle = (1.0 - e) * (1.8 + h * 2.2);
-        float eSafe = max(1e-4, e);
-        float rFunnel = mix(0.72 + 0.28 * (1.0 - h), 1.0, pow(eSafe, 0.72));
-        pTree.xz = rot2(pTree.xz * rFunnel, swirlAngle);
-        pTree.y = mix(0.16 + h * 1.25, pTree.y, pow(eSafe, 0.68));
+        pTree.y -= (1.0 - appear) * 0.32;
         introFade = appear;
-        introScale = mix(0.52, 1.0, e);
-        introLead = pow(max(1e-4, sin(appear * 3.14159265)), 1.35) * 1.45 * (1.0 - smoothstep(0.74, 0.96, u_intro));
+        introScale = mix(0.38, 1.0, appear);
+        float numLeadMask = (aColorSpec.x >= 3.0 && u_yearProgress >= 0.0)
+          ? clamp(u_yearProgress * 2.0 + 0.08, 0.08, 1.0)
+          : 1.0;
+        introLead = sin(appear * 3.14159265) * 0.95 * numLeadMask * leadEnv;
+      } else {
+        pTree.xz = rot2(pTree.xz * mix(1.42, 1.0, appear), (1.0 - appear) * 1.9);
+        pTree.y -= (1.0 - appear) * 0.36;
+        introFade = appear;
+        introScale = mix(0.35, 1.0, appear);
+        introLead = sin(appear * 3.14159265) * 1.35 * leadEnv;
       }
     }
   }
@@ -418,6 +420,27 @@ void main() {
   vec4 clip = projectionMatrix * mvPos;
   gl_Position = clip;
 
+  bool useYearSweep = u_yearProgress >= 0.0;
+  float yp = clamp(u_yearProgress, 0.0, 1.0);
+  float yearActiveGlow = useYearSweep ? sin(yp * 3.14159265) : 0.0;
+  float yearLit = 1.0;
+  float yearEdge = 0.0;
+  if (kind == 15 && useYearSweep) {
+    if (aColorSpec.x < 3.0) {
+      float hTop = clamp((position.y - 6.985) / 1.15, 0.0, 1.0);
+      float drainLine = mix(1.08, -0.08, yp);
+      yearLit = 1.0 - smoothstep(drainLine - 0.08, drainLine + 0.08, hTop);
+      float dTop = (hTop - drainLine) * 11.0;
+      yearEdge = exp(-dTop * dTop) * yearActiveGlow;
+    } else {
+      float hBot = clamp((position.y - 1.030) / 1.28, 0.0, 1.0);
+      float fillLine = mix(-0.08, 1.08, yp);
+      yearLit = 1.0 - smoothstep(fillLine - 0.08, fillLine + 0.08, hBot);
+      float dBot = (hBot - fillLine) * 11.0;
+      yearEdge = exp(-dBot * dBot) * yearActiveGlow;
+    }
+  }
+
   float sz = aSize * u_pixelScale * u_sizeBoost * introScale / max(clip.w, 0.1);
   if (kind == 6) sz *= 1.0 + 0.11 * sin(u_time * 3.4 + aPhase);
   else if (kind == 0) sz *= 1.22;
@@ -425,8 +448,8 @@ void main() {
   else if (kind == 1) sz *= 0.82;
   else if (kind == 2) sz *= 0.85;
   else if (kind == 5) sz *= 1.25;
-  else if (kind == 15) sz *= 1.15;
-  else if (kind == 16) sz *= 1.00 + 0.12 * sin(u_time * 10.0 + aPhase);
+  else if (kind == 15) sz *= useYearSweep ? (mix(0.92, 1.34, yearLit) + 0.44 * yearEdge) : 1.15;
+  else if (kind == 16) sz *= (1.00 + 0.12 * sin(u_time * 10.0 + aPhase)) * (1.0 + 0.34 * yearActiveGlow);
   else if (kind == 17) sz *= 1.08;
   else if (kind == 18) sz *= 0.86;
   else if (kind == 19) sz *= 0.88;
@@ -438,36 +461,47 @@ void main() {
     : ((kind == 5) ? 16.0
     : ((kind == 13) ? 10.0
     : ((kind == 11 || kind == 10) ? 26.0
-    : ((kind == 4 || kind == 7) ? 9.0 : 12.0)))));
+    : ((kind == 15) ? 18.0
+    : ((kind == 4 || kind == 7) ? 9.0 : 12.0))))));
   gl_PointSize = clamp(sz, 1.5, maxSize);
 
   vec3 col;
   if (kind == 15) {
-    // 沙漏上下双年份数字（上腔 2026 清冷星银 / 下腔 2027 璀璨流金）
+    // 沙漏上下双年份数字（高对比同步切换：2026 由上至下渐淡但保留柔和轮廓 / 2027 同步由下至上炽亮）
     if (aColorSpec.x < 3.0) {
-      col = mix(u_palette[2], vec3(3.4, 3.55, 3.9), 0.45) * aColorSpec.y * introFade * 1.14;
+      float topLight = useYearSweep ? (mix(0.20, 1.75, yearLit) + 1.15 * yearEdge) : 1.14;
+      v_rippleBoost *= useYearSweep ? clamp(yearLit + yearEdge, 0.04, 1.0) : 1.0;
+      vec3 topBase = mix(u_palette[2], vec3(3.6, 3.8, 4.2), 0.55);
+      vec3 topScan = vec3(5.0, 4.5, 3.0) * yearEdge * 0.95;
+      col = (topBase * topLight + topScan) * aColorSpec.y * introFade;
     } else {
-      vec3 rimGlow = mix(u_palette[4], vec3(3.2, 2.6, 1.4), 0.45);
-      col = mix(u_ageColor * 0.85, rimGlow, aColorSpec.z * 0.35) * aColorSpec.y * introFade * 1.14;
+      float botLight = useYearSweep ? (mix(0.14, 1.90, yearLit) + 1.35 * yearEdge) : 1.14;
+      v_rippleBoost *= useYearSweep ? clamp(yearLit + yearEdge, 0.04, 1.0) : 1.0;
+      vec3 rimGlow = mix(u_palette[4], vec3(3.8, 3.1, 1.6), 0.55);
+      vec3 botBase = mix(u_ageColor * 0.95, rimGlow, aColorSpec.z * 0.42);
+      vec3 botScan = vec3(5.4, 4.4, 1.9) * yearEdge * 1.10;
+      col = (botBase * botLight + botScan) * aColorSpec.y * introFade;
     }
   } else if (kind == 16) {
-    // 沙漏倾泻金沙流光
+    // 沙漏倾泻金沙流光（切换期间能量暴涨，呼应上下年份传光）
     float fh = clamp(aColorSpec.x, 0.0, 1.0);
     float coreness = clamp(aColorSpec.z, 0.0, 1.0);
     vec3 goldSand = vec3(4.2, 3.3, 1.25);
     vec3 ivorySand = vec3(4.6, 4.2, 3.0);
     vec3 sandCol = mix(goldSand, ivorySand, coreness * 0.52 + fh * 0.18);
-    col = sandCol * aColorSpec.y * introFade;
+    float streamBoost = 1.0 + 0.95 * yearActiveGlow;
+    col = sandCol * aColorSpec.y * introFade * streamBoost;
   } else if (kind == 17) {
     // 底座星河涟漪光环（深空曜石底 + 香槟金刻线与星环）
     vec3 astrolabeBase = vec3(0.16, 0.22, 0.26);
     vec3 astrolabeGold = mix(vec3(2.95, 2.32, 1.12), u_palette[0] * 0.72 + vec3(1.15, 1.05, 1.10), 0.30);
     col = mix(astrolabeBase, astrolabeGold, aColorSpec.z) * aColorSpec.y * introFade;
   } else if (kind == 18) {
-    // 下腔金色沙丘颗粒（与主题色轻微融合）
+    // 下腔金色沙丘颗粒（随 2027 点亮同步充盈暖金光感）
     vec3 duneBase = mix(vec3(3.15, 2.38, 0.96), vec3(3.85, 3.35, 2.15), aColorSpec.z);
     vec3 duneCol = mix(duneBase, u_palette[0] * 1.18, 0.22);
-    col = duneCol * aColorSpec.y * introFade * 1.15;
+    float duneGain = useYearSweep ? mix(0.68, 1.35, yp) : 1.15;
+    col = duneCol * aColorSpec.y * introFade * duneGain;
   } else if (kind == 19) {
     // 沙漏上下雕花金属端盖与晶莹镶边
     vec3 capBase = mix(u_palette[0], vec3(3.45, 2.85, 1.65), 0.52);
@@ -1003,6 +1037,140 @@ void main() {
 }
 `;
 
+const SCATTER_HEART_VS = /* glsl */ `
+attribute vec3 aNormal;
+attribute float aSize;
+attribute float aPhase;
+attribute float aRole;
+attribute float aMix;
+
+uniform float u_time;
+uniform float u_pixelScale;
+uniform float u_scatter;
+uniform float u_intro;
+uniform bool u_treeVisible;
+uniform float u_focusDim;
+uniform vec3 u_accent;
+
+out vec3 v_color;
+out float v_alpha;
+out float v_sparkle;
+
+void main() {
+  float reveal = smoothstep(0.18, 0.88, u_scatter) * smoothstep(0.68, 0.94, u_intro);
+  if (!u_treeVisible || reveal <= 0.002) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    gl_PointSize = 0.0;
+    v_alpha = 0.0;
+    v_color = vec3(0.0);
+    v_sparkle = 0.0;
+    return;
+  }
+
+  float scaleIn = mix(0.45, 1.0, reveal);
+  float bob = sin(u_time * 0.95) * 0.12;
+  vec3 rotPos;
+  vec3 col;
+  float alpha;
+  float sparkle = 0.0;
+
+  if (aRole < 1.5 || aRole > 3.5) {
+    float beat = 1.0 + 0.020 * sin(u_time * 2.05) + 0.008 * sin(u_time * 4.10 + 0.55);
+    float spin = sin(u_time * 0.55) * 0.24 + (1.0 - reveal) * 0.85;
+    float cs = cos(spin);
+    float sn = sin(spin);
+    vec3 bp = position * beat;
+    rotPos = vec3(bp.x * cs + bp.z * sn, bp.y, -bp.x * sn + bp.z * cs);
+    vec3 rotN = vec3(aNormal.x * cs + aNormal.z * sn, aNormal.y, -aNormal.x * sn + aNormal.z * cs);
+
+    vec3 wp = rotPos * scaleIn + vec3(0.0, 4.65 + bob, 0.0);
+    vec4 viewPos = modelViewMatrix * vec4(wp, 1.0);
+    vec3 viewN = normalize(mat3(modelViewMatrix) * rotN);
+    vec3 viewDir = normalize(-viewPos.xyz);
+    float ndv = abs(dot(viewN, viewDir));
+    float fresnel = pow(max(1e-4, 1.0 - clamp(ndv, 0.0, 1.0)), 2.15);
+    float twinkle = 0.78 + 0.22 * sin(u_time * 2.8 + aPhase * 5.0);
+
+    vec3 heartBase = mix(vec3(1.65, 0.54, 1.38), vec3(2.20, 0.96, 1.85), aMix);
+    vec3 rimPearl = vec3(2.72, 2.06, 2.56);
+    col = mix(heartBase, rimPearl, fresnel * 0.68);
+
+    float rimSize = 1.0;
+    if (aRole < 0.5) {
+      alpha = (0.11 + 1.50 * fresnel) * twinkle;
+      sparkle = fresnel * (0.45 + 0.55 * fract(aPhase * 3.17));
+      rimSize = 0.84 + 0.42 * fresnel;
+    } else if (aRole > 3.5) {
+      alpha = (0.42 + 1.05 * fresnel) * (0.76 + 0.24 * sin(u_time * 3.1 + aPhase * 6.0));
+      col = mix(heartBase, rimPearl, 0.32 + 0.56 * fresnel);
+      sparkle = (0.45 + 0.55 * fresnel) * (0.45 + 0.55 * fract(aPhase * 4.37));
+      rimSize = 0.86 + 0.38 * fresnel;
+    } else {
+      alpha = (0.16 + 0.34 * fresnel) * (0.65 + 0.35 * sin(u_time * 3.4 + aPhase * 7.0));
+      col = mix(col, rimPearl, 0.35);
+      sparkle = 0.55 + 0.45 * sin(u_time * 4.2 + aPhase * 6.0);
+      rimSize = 1.02;
+    }
+
+    vec4 clip = projectionMatrix * viewPos;
+    gl_Position = clip;
+    v_color = mix(col, col * (0.65 + 0.60 * u_accent), 0.22);
+    v_alpha = clamp(alpha, 0.0, 1.0) * reveal * mix(1.0, 0.22, clamp(u_focusDim, 0.0, 1.0));
+    v_sparkle = sparkle;
+    gl_PointSize = clamp(aSize * rimSize * scaleIn * u_pixelScale / max(clip.w, 0.1), 1.1, 16.0);
+    return;
+  }
+
+  float isRing1 = aRole < 2.5 ? 1.0 : 0.0;
+  float ringSpin = (isRing1 > 0.5 ? u_time * 0.07 : -u_time * 0.065) + (1.0 - reveal) * 0.7;
+  float rcs = cos(ringSpin);
+  float rsn = sin(ringSpin);
+  rotPos = vec3(position.x * rcs + position.z * rsn, position.y, -position.x * rsn + position.z * rcs);
+
+  float wave = pow(max(1e-4, 0.5 + 0.5 * sin(aPhase * 2.0 - u_time * (isRing1 > 0.5 ? 1.15 : -0.95))), 4.0);
+  float ringTwinkle = 0.74 + 0.26 * sin(u_time * 3.0 + aPhase * 9.0);
+  col = mix(vec3(1.58, 0.96, 1.92), vec3(2.35, 1.72, 2.38), wave * 0.65 + aMix * 0.25);
+
+  vec3 wp = rotPos * scaleIn + vec3(0.0, 4.65 + bob, 0.0);
+  vec4 viewPos = modelViewMatrix * vec4(wp, 1.0);
+  vec4 clip = projectionMatrix * viewPos;
+  gl_Position = clip;
+  v_color = mix(col, col * (0.65 + 0.60 * u_accent), 0.22);
+  v_alpha = clamp((0.26 + 0.68 * wave) * ringTwinkle, 0.0, 1.0) * reveal * mix(1.0, 0.22, clamp(u_focusDim, 0.0, 1.0));
+  v_sparkle = wave * 0.92;
+  gl_PointSize = clamp(aSize * (0.85 + 0.45 * wave) * scaleIn * u_pixelScale / max(clip.w, 0.1), 1.1, 16.0);
+}
+`;
+
+const SCATTER_HEART_FS = /* glsl */ `
+in vec3 v_color;
+in float v_alpha;
+in float v_sparkle;
+
+out vec4 fragColor;
+
+void main() {
+  if (v_alpha <= 0.004) discard;
+  vec2 uv = gl_PointCoord * 2.0 - 1.0;
+  float r2 = dot(uv, uv);
+  if (r2 > 1.0) discard;
+
+  float core = exp(-r2 * 14.5);
+  float halo = exp(-r2 * 4.2) * 0.28;
+  float glint = 0.0;
+  if (v_sparkle > 0.72) {
+    float ax = exp(-abs(uv.y) * 16.0) * exp(-abs(uv.x) * 3.4);
+    float ay = exp(-abs(uv.x) * 16.0) * exp(-abs(uv.y) * 3.4);
+    glint = (ax + ay) * (v_sparkle - 0.72) * 1.15;
+  }
+
+  float intensity = core + halo + glint;
+  float alpha = intensity * v_alpha;
+  if (alpha <= 0.004) discard;
+  fragColor = vec4(v_color * (0.72 + 0.58 * core + glint * 0.5), alpha);
+}
+`;
+
 export class TreeParticles {
   constructor(initialTheme) {
     this.particleCount = 0;
@@ -1021,6 +1189,7 @@ export class TreeParticles {
       u_scatterTwist: { value: 1.35 },
       u_countdown: { value: -1 },
       u_countdownRestore: { value: 0 },
+      u_yearProgress: { value: 0 },
       u_treeVisible: { value: true },
       u_digits: { value: null },
       u_intro: { value: 0 },
@@ -1196,6 +1365,224 @@ export class TreeParticles {
     this.scatterOrnamentsPoints.frustumCulled = false;
     this.scatterOrnamentsPoints.visible = false;
 
+    // 星云散开态的中心 3D 粒子爱心与双交叉倾斜星环（弧长均匀采样 + 细腻雕塑感轮廓）
+    const heartRng = new RNG(20270520);
+    const HEART_SHELL_COUNT = 4400;
+    const HEART_RIM_COUNT = 3200;
+    const HEART_INNER_COUNT = 450;
+    const RING1_COUNT = 850;
+    const RING2_COUNT = 750;
+    const heartTotal = HEART_SHELL_COUNT + HEART_RIM_COUNT + HEART_INNER_COUNT + RING1_COUNT + RING2_COUNT;
+
+    const heartPos = new Float32Array(heartTotal * 3);
+    const heartNorm = new Float32Array(heartTotal * 3);
+    const heartSize = new Float32Array(heartTotal);
+    const heartPhase = new Float32Array(heartTotal);
+    const heartRole = new Float32Array(heartTotal);
+    const heartMix = new Float32Array(heartTotal);
+
+    const HEART_SCALE_X = 3.85;
+    const HEART_SCALE_Y = 3.65;
+    const HEART_SCALE_Z = 1.72;
+    const HEART_CX = 0.0;
+    const HEART_CY = 0.06;
+
+    const heartCurve2D = (u) => {
+      const su = Math.sin(u);
+      const cu = Math.cos(u);
+      const hx = 16 * su * su * su;
+      const hy = 13 * cu - 5 * Math.cos(2 * u) - 2 * Math.cos(3 * u) - Math.cos(4 * u);
+      return [hx / 16, (hy + 2.2) / 15.2];
+    };
+
+    const ARC_STEPS = 512;
+    const heartArcCdf = new Float64Array(ARC_STEPS + 1);
+    let [prevBx, prevBy] = heartCurve2D(0);
+    for (let i = 1; i <= ARC_STEPS; i++) {
+      const u = (i / ARC_STEPS) * TAU;
+      const [bx, by] = heartCurve2D(u);
+      const ds = Math.hypot((bx - prevBx) * HEART_SCALE_X, (by - prevBy) * HEART_SCALE_Y);
+      heartArcCdf[i] = heartArcCdf[i - 1] + ds;
+      prevBx = bx;
+      prevBy = by;
+    }
+    const totalArcLen = heartArcCdf[ARC_STEPS] || 1;
+    for (let i = 1; i <= ARC_STEPS; i++) {
+      heartArcCdf[i] /= totalArcLen;
+    }
+    const sampleUniformU = (t) => {
+      let lo = 0;
+      let hi = ARC_STEPS;
+      while (lo + 1 < hi) {
+        const mid = (lo + hi) >> 1;
+        if (heartArcCdf[mid] < t) lo = mid;
+        else hi = mid;
+      }
+      const c0 = heartArcCdf[lo];
+      const c1 = heartArcCdf[hi];
+      const frac = c1 > c0 ? (t - c0) / (c1 - c0) : 0;
+      return ((lo + frac) / ARC_STEPS) * TAU;
+    };
+
+    const sampleHeartPoint = (u, theta, side, radiusScale) => {
+      const su = Math.sin(u);
+      const cu = Math.cos(u);
+      const [bx, by] = heartCurve2D(u);
+
+      const dhx = 48 * su * su * cu;
+      const dhy = -13 * su + 10 * Math.sin(2 * u) + 6 * Math.sin(3 * u) + 4 * Math.sin(4 * u);
+      const tx = (dhx / 16) * HEART_SCALE_X;
+      const ty = (dhy / 15.2) * HEART_SCALE_Y;
+      const tLen = Math.hypot(tx, ty);
+      let n2x;
+      let n2y;
+      if (tLen < 1e-4) {
+        const dx = bx - HEART_CX;
+        const dy = by - HEART_CY;
+        const dLen = Math.hypot(dx, dy) || 1;
+        n2x = dx / dLen;
+        n2y = dy / dLen;
+      } else {
+        n2x = -ty / tLen;
+        n2y = tx / tLen;
+      }
+
+      const rho = Math.sin(theta) * radiusScale;
+      const depthProfile = 0.86 + 0.14 * su * su;
+      const px = (HEART_CX + (bx - HEART_CX) * rho) * HEART_SCALE_X;
+      const py = (HEART_CY + (by - HEART_CY) * rho) * HEART_SCALE_Y;
+      const pz = side * Math.cos(theta) * depthProfile * HEART_SCALE_Z * radiusScale;
+
+      const nx = n2x * Math.sin(theta);
+      const ny = n2y * Math.sin(theta);
+      const nz = side * Math.cos(theta) * (HEART_SCALE_X / (HEART_SCALE_Z * depthProfile)) * 0.52;
+      const nLen = Math.hypot(nx, ny, nz) || 1;
+      return [px, py, pz, nx / nLen, ny / nLen, nz / nLen];
+    };
+
+    let hIdx = 0;
+    for (let i = 0; i < HEART_SHELL_COUNT; i++) {
+      const u = sampleUniformU(heartRng.rand());
+      const theta = Math.pow(heartRng.rand(), 0.36) * (Math.PI * 0.5);
+      const side = heartRng.rand() < 0.5 ? -1 : 1;
+      const jitter = heartRng.between(0.988, 1.012);
+      const [px, py, pz, nx, ny, nz] = sampleHeartPoint(u, theta, side, jitter);
+      heartPos[hIdx * 3] = px;
+      heartPos[hIdx * 3 + 1] = py;
+      heartPos[hIdx * 3 + 2] = pz;
+      heartNorm[hIdx * 3] = nx;
+      heartNorm[hIdx * 3 + 1] = ny;
+      heartNorm[hIdx * 3 + 2] = nz;
+      heartSize[hIdx] = heartRng.between(0.036, 0.105);
+      heartPhase[hIdx] = heartRng.between(0, TAU);
+      heartRole[hIdx] = 0;
+      heartMix[hIdx] = heartRng.rand();
+      hIdx++;
+    }
+
+    for (let i = 0; i < HEART_RIM_COUNT; i++) {
+      const u = sampleUniformU((i + heartRng.rand()) / HEART_RIM_COUNT);
+      const theta = Math.PI * 0.5 - Math.pow(heartRng.rand(), 1.65) * 0.36;
+      const side = heartRng.rand() < 0.5 ? -1 : 1;
+      const radiusScale = heartRng.rand() < 0.22
+        ? heartRng.between(1.00, 1.055)
+        : heartRng.between(0.965, 1.010);
+      const [px, py, pz, nx, ny, nz] = sampleHeartPoint(u, theta, side, radiusScale);
+      heartPos[hIdx * 3] = px;
+      heartPos[hIdx * 3 + 1] = py;
+      heartPos[hIdx * 3 + 2] = pz;
+      heartNorm[hIdx * 3] = nx;
+      heartNorm[hIdx * 3 + 1] = ny;
+      heartNorm[hIdx * 3 + 2] = nz;
+      heartSize[hIdx] = heartRng.between(0.030, 0.092);
+      heartPhase[hIdx] = heartRng.between(0, TAU);
+      heartRole[hIdx] = 4;
+      heartMix[hIdx] = heartRng.rand();
+      hIdx++;
+    }
+
+    for (let i = 0; i < HEART_INNER_COUNT; i++) {
+      const u = sampleUniformU(heartRng.rand());
+      const theta = Math.pow(heartRng.rand(), 0.65) * (Math.PI * 0.5);
+      const side = heartRng.rand() < 0.5 ? -1 : 1;
+      const rScale = heartRng.between(0.55, 0.92);
+      const [px, py, pz, nx, ny, nz] = sampleHeartPoint(u, theta, side, rScale);
+      heartPos[hIdx * 3] = px;
+      heartPos[hIdx * 3 + 1] = py;
+      heartPos[hIdx * 3 + 2] = pz;
+      heartNorm[hIdx * 3] = nx;
+      heartNorm[hIdx * 3 + 1] = ny;
+      heartNorm[hIdx * 3 + 2] = nz;
+      heartSize[hIdx] = heartRng.between(0.048, 0.115);
+      heartPhase[hIdx] = heartRng.between(0, TAU);
+      heartRole[hIdx] = 1;
+      heartMix[hIdx] = heartRng.rand();
+      hIdx++;
+    }
+
+    const addOrbitRing = (count, roleId, rx, rz, rotZ, rotX) => {
+      const cz = Math.cos(rotZ);
+      const sz = Math.sin(rotZ);
+      const cx = Math.cos(rotX);
+      const sx = Math.sin(rotX);
+      for (let i = 0; i < count; i++) {
+        const ang = (i / count) * TAU + heartRng.between(-0.06, 0.06);
+        const spread = heartRng.rand() < 0.18 ? 0.11 : 0.035;
+        const dr = heartRng.normal(0, spread);
+        const x0 = Math.cos(ang) * (rx + dr);
+        const y0 = heartRng.normal(0, spread * 0.85);
+        const z0 = Math.sin(ang) * (rz + dr * 0.5);
+        const x1 = x0 * cz - y0 * sz;
+        const y1 = x0 * sz + y0 * cz;
+        const y2 = y1 * cx - z0 * sx;
+        const z2 = y1 * sx + z0 * cx;
+        heartPos[hIdx * 3] = x1;
+        heartPos[hIdx * 3 + 1] = y2;
+        heartPos[hIdx * 3 + 2] = z2;
+        heartNorm[hIdx * 3] = 0;
+        heartNorm[hIdx * 3 + 1] = 1;
+        heartNorm[hIdx * 3 + 2] = 0;
+        heartSize[hIdx] = heartRng.rand() < 0.12 ? heartRng.between(0.095, 0.155) : heartRng.between(0.036, 0.088);
+        heartPhase[hIdx] = ang;
+        heartRole[hIdx] = roleId;
+        heartMix[hIdx] = heartRng.rand();
+        hIdx++;
+      }
+    };
+    addOrbitRing(RING1_COUNT, 2, 6.75, 3.10, -0.34, 0.28);
+    addOrbitRing(RING2_COUNT, 3, 6.10, 2.85, 0.40, -0.24);
+
+    this.scatterHeartGeometry = new THREE.BufferGeometry();
+    this.scatterHeartGeometry.setAttribute('position', new THREE.BufferAttribute(heartPos, 3));
+    this.scatterHeartGeometry.setAttribute('aNormal', new THREE.BufferAttribute(heartNorm, 3));
+    this.scatterHeartGeometry.setAttribute('aSize', new THREE.BufferAttribute(heartSize, 1));
+    this.scatterHeartGeometry.setAttribute('aPhase', new THREE.BufferAttribute(heartPhase, 1));
+    this.scatterHeartGeometry.setAttribute('aRole', new THREE.BufferAttribute(heartRole, 1));
+    this.scatterHeartGeometry.setAttribute('aMix', new THREE.BufferAttribute(heartMix, 1));
+
+    this.scatterHeartUniforms = {
+      u_time: { value: 0 },
+      u_pixelScale: { value: 500 },
+      u_scatter: { value: 0 },
+      u_intro: { value: 0 },
+      u_treeVisible: { value: true },
+      u_focusDim: { value: 0 },
+      u_accent: { value: new THREE.Vector3(p2[0] / tintMax, p2[1] / tintMax, p2[2] / tintMax) },
+    };
+    this.scatterHeartMaterial = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      uniforms: this.scatterHeartUniforms,
+      vertexShader: SCATTER_HEART_VS,
+      fragmentShader: SCATTER_HEART_FS,
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.scatterHeartPoints = new THREE.Points(this.scatterHeartGeometry, this.scatterHeartMaterial);
+    this.scatterHeartPoints.frustumCulled = false;
+    this.scatterHeartPoints.visible = false;
+
     this.group.add(this.points);
     this.group.add(this.starPoints);
 
@@ -1222,6 +1609,7 @@ export class TreeParticles {
     this._hourglassHitVec = new THREE.Vector3();
     this.group.add(this.bigSnowPoints);
     this.group.add(this.scatterOrnamentsPoints);
+    this.group.add(this.scatterHeartPoints);
   }
 
   setAge(age) {
@@ -1724,20 +2112,28 @@ export class TreeParticles {
     this.scatterOrnamentsPoints.visible = Boolean(visible)
       && this.uniforms.u_scatter.value > 0.10
       && this.uniforms.u_intro.value > 0.70;
+    this.scatterHeartUniforms.u_treeVisible.value = visible;
+    this.scatterHeartPoints.visible = Boolean(visible)
+      && this.uniforms.u_scatter.value > 0.08
+      && this.uniforms.u_intro.value > 0.70;
   }
 
-  update(dt, elapsed, pixelScale, scatterFactor, introProgress = 1, countdown = -1, countdownRestore = 0) {
+  update(dt, elapsed, pixelScale, scatterFactor, introProgress = 1, countdown = -1, countdownRestore = 0, yearProgress = -1, focusDim = 0) {
     this.uniforms.u_time.value = elapsed;
     this.uniforms.u_pixelScale.value = pixelScale;
     this.uniforms.u_scatter.value = scatterFactor;
     this.uniforms.u_intro.value = introProgress;
     this.uniforms.u_countdown.value = countdown;
     this.uniforms.u_countdownRestore.value = countdownRestore;
+    this.uniforms.u_yearProgress.value = yearProgress;
     this.hourglassDepthMesh.visible = Boolean(this.uniforms.u_treeVisible.value)
       && scatterFactor < 0.18
       && introProgress > 0.35;
     this.scatterOrnamentsPoints.visible = Boolean(this.uniforms.u_treeVisible.value)
       && scatterFactor > 0.10
+      && introProgress > 0.70;
+    this.scatterHeartPoints.visible = Boolean(this.uniforms.u_treeVisible.value)
+      && scatterFactor > 0.08
       && introProgress > 0.70;
 
     this.starUniforms.u_time.value = elapsed;
@@ -1755,6 +2151,13 @@ export class TreeParticles {
     this.scatterOrnamentsUniforms.u_pixelScale.value = pixelScale;
     this.scatterOrnamentsUniforms.u_scatter.value = scatterFactor;
     this.scatterOrnamentsUniforms.u_intro.value = introProgress;
+
+    this.scatterHeartUniforms.u_time.value = elapsed;
+    this.scatterHeartUniforms.u_pixelScale.value = pixelScale;
+    this.scatterHeartUniforms.u_scatter.value = scatterFactor;
+    this.scatterHeartUniforms.u_intro.value = introProgress;
+    const dimK = 1 - Math.exp(-Math.max(dt, 0) * 7);
+    this.scatterHeartUniforms.u_focusDim.value += (focusDim - this.scatterHeartUniforms.u_focusDim.value) * dimK;
 
     if (this.uniforms.u_pulseStrength.value > 0.001) {
       this.uniforms.u_pulseAge.value += dt;
@@ -1782,6 +2185,7 @@ export class TreeParticles {
     const p2 = paletteVectors[2];
     const tintMax = Math.max(1, p2.x, p2.y, p2.z);
     this.bigSnowUniforms.u_tint.value.set(p2.x / tintMax, p2.y / tintMax, p2.z / tintMax);
+    this.scatterHeartUniforms.u_accent.value.set(p2.x / tintMax, p2.y / tintMax, p2.z / tintMax);
   }
 
   starBodyDepthAtNDC(camera, ndcX, ndcY, width, height, hardwarePointLimit) {
@@ -1839,5 +2243,7 @@ export class TreeParticles {
     this.bigSnowMaterial.dispose();
     this.scatterOrnamentsGeometry.dispose();
     this.scatterOrnamentsMaterial.dispose();
+    this.scatterHeartGeometry.dispose();
+    this.scatterHeartMaterial.dispose();
   }
 }

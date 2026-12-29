@@ -53,7 +53,7 @@ void main() {
   }
 
   vec3 p = position;
-  float unfurl = smoothstep(0.28, 0.84, u_intro);
+  float unfurl = smoothstep(0.36, 0.92, u_intro);
   p.xz *= mix(0.32, 1.0, unfurl);
 
   // Explicit scalar tilt matching computeOrbitPosition (ORBIT_TILT_X=0.16, ORBIT_TILT_Z=0.28)
@@ -98,7 +98,7 @@ void main() {
   float fadeScatter = 1.0 - smoothstep(0.0, 0.45, u_scatter);
   if (fadeScatter <= 0.001) discard;
 
-  float reveal = smoothstep(0.18, 0.88, u_intro);
+  float reveal = smoothstep(0.34, 0.94, u_intro);
   if (reveal <= 0.001) discard;
 
   float edgeBase = max(1e-4, 1.0 - abs(v_edge));
@@ -157,7 +157,7 @@ void main() {
 
   float a = aAngle + u_time * (0.14 - aTier * 0.014);
   vec3 p = vec3(aRadius * 1.14 * cos(a), 0.0, aRadius * 0.96 * sin(a));
-  float unfurl = smoothstep(0.28, 0.84, u_intro);
+  float unfurl = smoothstep(0.36, 0.92, u_intro);
   p.xz *= mix(0.32, 1.0, unfurl);
 
   float cx = cos(0.16);
@@ -190,7 +190,7 @@ out vec4 fragColor;
 
 void main() {
   if (v_tier >= u_trackCount - 0.5) discard;
-  float fade = (1.0 - smoothstep(0.0, 0.45, u_scatter)) * smoothstep(0.20, 0.88, u_intro);
+  float fade = (1.0 - smoothstep(0.0, 0.45, u_scatter)) * smoothstep(0.34, 0.94, u_intro);
   if (fade <= 0.004) discard;
   vec2 p = gl_PointCoord * 2.0 - 1.0;
   float r2 = dot(p, p);

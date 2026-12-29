@@ -84,18 +84,18 @@ export function buildBlessingLayout(year = '2027', customLines = []) {
   const cleanYear = String(year ?? '').replace(/\D+/g, '').slice(0, 4) || '2027';
   const items = [];
 
-  // 1. Staggered hero centerpiece cluster (+X is screen-left, -X is screen-right, -Z is closer)
+  // 1. Staggered hero centerpiece cluster framing the central 3D heart (+X is screen-left, -X is screen-right, -Z is closer)
   items.push(
-    { id: 'hero-0', text: '新年快乐', tier: 'hero', pos: [2.1, 7.65, -1.6], scale: 1.32, roll: -0.025, phase: 0.2, orbitSpeed: 0.0, bobAmp: 0.14 },
-    { id: 'hero-1', text: cleanYear, tier: 'hero', pos: [-1.4, 5.35, -1.8], scale: 1.50, roll: 0.0, phase: 1.4, orbitSpeed: 0.0, bobAmp: 0.12 },
-    { id: 'hero-2', text: '好运常在', tier: 'hero', pos: [1.9, 3.10, -1.5], scale: 1.26, roll: 0.022, phase: 2.6, orbitSpeed: 0.0, bobAmp: 0.14 },
+    { id: 'hero-0', text: '新年快乐', tier: 'hero', pos: [5.4, 8.25, -1.6], scale: 1.32, roll: -0.025, phase: 0.2, orbitSpeed: 0.0, bobAmp: 0.14 },
+    { id: 'hero-1', text: cleanYear, tier: 'hero', pos: [-5.1, 7.85, -1.8], scale: 1.50, roll: 0.0, phase: 1.4, orbitSpeed: 0.0, bobAmp: 0.12 },
+    { id: 'hero-2', text: '好运常在', tier: 'hero', pos: [5.0, 0.95, -1.5], scale: 1.26, roll: 0.022, phase: 2.6, orbitSpeed: 0.0, bobAmp: 0.14 },
   );
 
   // 2. Featured flanking titles (wide framing around the staggered hero cluster)
   items.push(
     { id: 'feat-0', text: '平安喜乐', tier: 'featured', pos: [7.6, 7.2, -0.5], scale: 1.02, roll: -0.030, phase: 0.9, orbitSpeed: 0.022, bobAmp: 0.16 },
     { id: 'feat-1', text: '奉旨发财', tier: 'featured', pos: [-7.6, 7.2, -0.5], scale: 1.02, roll: 0.030, phase: 2.1, orbitSpeed: 0.022, bobAmp: 0.16 },
-    { id: 'feat-2', text: '瑞羊迎春好前程', tier: 'featured', pos: [-1.8, 1.15, -1.3], scale: 0.94, roll: 0.0, phase: 3.3, orbitSpeed: 0.0, bobAmp: 0.10 },
+    { id: 'feat-2', text: '瑞羊迎春好前程', tier: 'featured', pos: [-4.8, 0.85, -1.3], scale: 0.94, roll: 0.0, phase: 3.3, orbitSpeed: 0.0, bobAmp: 0.10 },
     { id: 'feat-3', text: '岁岁常欢愉', tier: 'featured', pos: [8.2, 3.7, -0.3], scale: 0.90, roll: -0.022, phase: 4.5, orbitSpeed: 0.024, bobAmp: 0.16 },
     { id: 'feat-4', text: '年年皆胜意', tier: 'featured', pos: [-8.2, 3.7, -0.3], scale: 0.90, roll: 0.022, phase: 5.4, orbitSpeed: 0.024, bobAmp: 0.16 },
   );

@@ -14,6 +14,8 @@ const PYRO_PALETTES = {
   sakuraRose:    { core: '#fff2f8', head: '#ff84bc', tail: '#e11d6e' },
   amethystGold:  { core: '#faf2ff', head: '#c27dfc', tail: '#ee8e18' },
   emeraldGold:   { core: '#ecfdf5', head: '#4ee896', tail: '#ee8e18' },
+  emeraldJade:   { core: '#f2fff8', head: '#3cf578', tail: '#12a84a' },
+  royalViolet:   { core: '#fff2ff', head: '#e45cff', tail: '#8b2cf5' },
   amberCopper:   { core: '#fff4d6', head: '#ffa442', tail: '#c83d10' },
   titaniumWhite: { core: '#ffffff', head: '#fff6e2', tail: '#dc9440' },
 };
@@ -62,20 +64,20 @@ export function planShow(compact) {
     });
   };
 
-  // Opening pair: crisp 3D chrysanthemum + tilted Saturn ring
-  add(0.76, 0.28, 0.36, 0.36, 'chrysanthemum', 'sakuraRose', 'sapphireCyan');
-  add(0.76, 0.74, 0.30, 0.32, 'saturnRing', 'sapphireCyan', 'kamuroGold');
-  add(1.42, 0.50, 0.25, 0.34, 'crackle', 'emeraldGold', 'titaniumWhite');
+  // Opening pair: crisp white/violet chrysanthemum + crimson Saturn ring + emerald chrysanthemum
+  add(0.76, 0.28, 0.36, 0.37, 'chrysanthemum', 'titaniumWhite', 'royalViolet');
+  add(0.76, 0.74, 0.30, 0.34, 'saturnRing', 'crimsonGold', 'titaniumWhite');
+  add(1.42, 0.50, 0.25, 0.36, 'chrysanthemum', 'emeraldJade', 'kamuroGold');
 
   // Sweeping multi-color arc featuring heart, star, senrin, and willow patterns
   const arcStyles = ['heartBurst', 'starburst', 'senrin', 'kamuroWillow', 'heartBurst'];
-  const arcPals = ['amethystGold', 'crimsonGold', 'kamuroGold', 'emeraldGold', 'sapphireCyan'];
+  const arcPals = ['amethystGold', 'crimsonGold', 'kamuroGold', 'emeraldJade', 'sapphireCyan'];
   for (let i = 0; i < 5; i++) {
     add(
       1.95 + 0.20 * i,
       0.10 + i * 0.20,
       0.56 - 0.14 * Math.sin((i * Math.PI) / 4),
-      0.27,
+      0.28,
       arcStyles[i],
       arcPals[i],
       PALETTE_KEYS[(i + 3) % PALETTE_KEYS.length]
@@ -83,32 +85,32 @@ export function planShow(compact) {
   }
 
   // Mid-show grand 3-shell volley
-  add(3.22, 0.50, 0.33, 0.42, 'kamuroWillow', 'kamuroGold', 'crimsonGold', true);
-  add(3.22, 0.16, 0.39, 0.31, 'saturnRing', 'amethystGold', 'emeraldGold');
-  add(3.22, 0.84, 0.39, 0.31, 'saturnRing', 'amberCopper', 'sapphireCyan');
+  add(3.22, 0.50, 0.33, 0.44, 'kamuroWillow', 'kamuroGold', 'crimsonGold', true);
+  add(3.22, 0.16, 0.39, 0.33, 'chrysanthemum', 'emeraldJade', 'sapphireCyan');
+  add(3.22, 0.84, 0.39, 0.33, 'saturnRing', 'crimsonGold', 'kamuroGold');
 
   // Twin sweeping 3D bouquet & heart bursts
-  add(4.02, 0.32, 0.24, 0.33, 'senrin', 'sapphireCyan', 'titaniumWhite');
-  add(4.20, 0.68, 0.26, 0.33, 'heartBurst', 'sakuraRose', 'kamuroGold');
+  add(4.02, 0.32, 0.24, 0.34, 'senrin', 'sapphireCyan', 'titaniumWhite');
+  add(4.20, 0.68, 0.26, 0.34, 'heartBurst', 'sakuraRose', 'kamuroGold');
 
   // Clean rising buildup + solo bridge shell (14 audible volleys total)
   for (let i = 0; i < 2; i++) {
     const start = 4.92 + i * 0.46;
     const y = 0.50 - i * 0.16;
-    add(start, 0.18 + i * 0.12, y, 0.29 + i * 0.03, i === 0 ? 'crackle' : 'starburst', ['crimsonGold', 'emeraldGold'][i], 'kamuroGold');
-    add(start, 0.82 - i * 0.12, y, 0.29 + i * 0.03, i === 0 ? 'kamuroWillow' : 'chrysanthemum', ['sapphireCyan', 'amethystGold'][i], 'titaniumWhite');
+    add(start, 0.18 + i * 0.12, y, 0.30 + i * 0.03, i === 0 ? 'crackle' : 'starburst', ['crimsonGold', 'emeraldJade'][i], 'kamuroGold');
+    add(start, 0.82 - i * 0.12, y, 0.30 + i * 0.03, i === 0 ? 'kamuroWillow' : 'chrysanthemum', ['sapphireCyan', 'royalViolet'][i], 'titaniumWhite');
   }
-  add(5.84, 0.50, 0.22, 0.30, 'crackle', 'amberCopper', 'titaniumWhite');
+  add(5.84, 0.50, 0.22, 0.31, 'crackle', 'amberCopper', 'titaniumWhite');
 
-  // Grand synchronized 3D barrage framing refined literary "2027 新年快乐"
-  add(FINALE, 0.50, 0.49, 0.46, 'kamuroWillow', 'kamuroGold', 'sakuraRose', true);
+  // Grand synchronized 3D barrage with colossal center grandCorona covering the entire blessing text
+  add(FINALE, 0.50, 0.49, 0.76, 'grandCorona', 'kamuroGold', 'royalViolet', true);
   for (const side of [-1, 1]) {
     const left = side < 0;
-    add(FINALE, 0.5 + side * 0.36, 0.27, 0.35, left ? 'chrysanthemum' : 'senrin', left ? 'sakuraRose' : 'amethystGold', 'titaniumWhite');
-    add(FINALE, 0.5 + side * 0.38, 0.65, 0.32, left ? 'saturnRing' : 'starburst', left ? 'sapphireCyan' : 'crimsonGold', 'kamuroGold');
+    add(FINALE, 0.5 + side * 0.36, 0.27, 0.36, left ? 'chrysanthemum' : 'senrin', left ? 'emeraldJade' : 'titaniumWhite', left ? 'kamuroGold' : 'royalViolet');
+    add(FINALE, 0.5 + side * 0.38, 0.65, 0.34, left ? 'saturnRing' : 'starburst', left ? 'crimsonGold' : 'sapphireCyan', 'titaniumWhite');
   }
   const fans = compact ? 4 : 5;
-  const fanPals = ['sakuraRose', 'kamuroGold', 'emeraldGold', 'amethystGold', 'sapphireCyan'];
+  const fanPals = ['sakuraRose', 'kamuroGold', 'emeraldJade', 'royalViolet', 'sapphireCyan'];
   for (let i = 0; i < fans; i++) {
     add(FINALE, (i + 0.5) / fans, 0.99, 0.35, 'fan', fanPals[i % fanPals.length], 'titaniumWhite');
   }
@@ -201,38 +203,92 @@ function starsFor(shell, compact) {
         sizeMul: inner ? 0.88 : 1.08,
       });
     }
-  } else if (style === 'chrysanthemum') {
-    const outerN = Math.round(95 * density * Math.min(1.22, size / 0.36));
+  } else if (style === 'grandCorona') {
+    // Layer 1: Colossal outer kamuro/white canopy sweeping past the entire finale text
+    const outerN = Math.round(132 * density);
     for (let i = 0; i < outerN; i++) {
       const y = 1 - (i / Math.max(1, outerN - 1)) * 2;
       const rad = Math.sqrt(Math.max(0, 1 - y * y));
       const theta = (TAU * i) / GOLDEN_RATIO + (Math.random() - 0.5) * 0.08;
-      const sp = 0.92 + Math.random() * 0.14;
-      pushStar(Math.cos(theta) * rad * sp, y * sp, Math.sin(theta) * rad * sp, pal, {
-        life: 1.38 + Math.random() * 0.48 + (start === FINALE ? 0.40 : 0),
-        sizeMul: 1.06,
+      const sp = 0.94 + Math.random() * 0.20;
+      const pOuter = i % 3 === 0 ? PYRO_PALETTES.titaniumWhite : pal;
+      pushStar(Math.cos(theta) * rad * sp, y * sp, Math.sin(theta) * rad * sp, pOuter, {
+        life: 2.45 + Math.random() * 0.70,
+        strobe: i % 3 === 0,
+        split: i % 5 === 0 ? 1.15 + Math.random() * 0.40 : 0,
+        sizeMul: 1.18,
       });
     }
-    const innerN = Math.round(45 * density);
+    // Layer 2: Crisp mid-ring multi-color chrysanthemum halo
+    const midPals = [PYRO_PALETTES.emeraldJade, PYRO_PALETTES.sakuraRose, PYRO_PALETTES.sapphireCyan];
+    const midN = Math.round(76 * density);
+    for (let i = 0; i < midN; i++) {
+      const y = 1 - (i / Math.max(1, midN - 1)) * 2;
+      const rad = Math.sqrt(Math.max(0, 1 - y * y));
+      const theta = (TAU * i) / GOLDEN_RATIO;
+      const sp = 0.68 + Math.random() * 0.08;
+      pushStar(Math.cos(theta) * rad * sp, y * sp, Math.sin(theta) * rad * sp, midPals[i % midPals.length], {
+        life: 2.10 + Math.random() * 0.55,
+        sizeMul: 1.08,
+      });
+    }
+    // Layer 3: Vivid inner violet/white pistil sphere
+    const innerN = Math.round(48 * density);
     for (let i = 0; i < innerN; i++) {
       const y = 1 - (i / Math.max(1, innerN - 1)) * 2;
       const rad = Math.sqrt(Math.max(0, 1 - y * y));
-      const theta = (TAU * i) / GOLDEN_RATIO + (Math.random() - 0.5) * 0.16;
-      const sp = 0.44 + Math.random() * 0.14;
+      const theta = (TAU * i) / GOLDEN_RATIO;
+      const sp = 0.38 + Math.random() * 0.08;
+      const pIn = i % 2 === 0 ? pis : PYRO_PALETTES.titaniumWhite;
+      pushStar(Math.cos(theta) * rad * sp, y * sp, Math.sin(theta) * rad * sp, pIn, {
+        life: 1.95 + Math.random() * 0.45,
+        strobe: i % 2 === 0,
+        sizeMul: 0.96,
+      });
+    }
+    // Layer 4: Tilted equatorial golden-crimson Saturn ring
+    const ringN = Math.round(48 * density);
+    for (let i = 0; i < ringN; i++) {
+      const a = (i / Math.max(1, ringN)) * TAU;
+      const sp = 0.86;
+      const [vx, vy, vz] = rotate3D(Math.cos(a) * sp, (Math.random() - 0.5) * 0.025, Math.sin(a) * sp, 0.42, 0.25, -0.32);
+      pushStar(vx, vy, vz, i % 2 === 0 ? PYRO_PALETTES.crimsonGold : pal, {
+        life: 2.15 + Math.random() * 0.45,
+        sizeMul: 1.10,
+      });
+    }
+  } else if (style === 'chrysanthemum') {
+    const outerN = Math.round(108 * density * Math.min(1.22, size / 0.36));
+    for (let i = 0; i < outerN; i++) {
+      const y = 1 - (i / Math.max(1, outerN - 1)) * 2;
+      const rad = Math.sqrt(Math.max(0, 1 - y * y));
+      const theta = (TAU * i) / GOLDEN_RATIO + (Math.random() - 0.5) * 0.05;
+      const sp = 0.95 + Math.random() * 0.06;
+      pushStar(Math.cos(theta) * rad * sp, y * sp, Math.sin(theta) * rad * sp, pal, {
+        life: 1.38 + Math.random() * 0.48 + (start === FINALE ? 0.40 : 0),
+        sizeMul: 1.08,
+      });
+    }
+    const innerN = Math.round(52 * density);
+    for (let i = 0; i < innerN; i++) {
+      const y = 1 - (i / Math.max(1, innerN - 1)) * 2;
+      const rad = Math.sqrt(Math.max(0, 1 - y * y));
+      const theta = (TAU * i) / GOLDEN_RATIO + (Math.random() - 0.5) * 0.12;
+      const sp = 0.46 + Math.random() * 0.08;
       pushStar(Math.cos(theta) * rad * sp, y * sp, Math.sin(theta) * rad * sp, pis, {
         life: 1.28 + Math.random() * 0.42 + (start === FINALE ? 0.35 : 0),
         strobe: i % 3 === 0,
-        sizeMul: 0.92,
+        sizeMul: 0.94,
       });
     }
   } else if (style === 'saturnRing') {
     const ax = 0.44 + (Math.random() - 0.5) * 0.55;
     const ay = (Math.random() - 0.5) * 0.9;
     const az = (Math.random() - 0.5) * 0.85;
-    const ringN = Math.round(72 * density);
+    const ringN = Math.round(80 * density);
     for (let i = 0; i < ringN; i++) {
       const a = (i / Math.max(1, ringN)) * TAU;
-      const sp = 0.94 + (Math.random() - 0.5) * 0.08;
+      const sp = 0.96 + (Math.random() - 0.5) * 0.03;
       const [vx, vy, vz] = rotate3D(Math.cos(a) * sp, (Math.random() - 0.5) * 0.04, Math.sin(a) * sp, ax, ay, az);
       pushStar(vx, vy, vz, pal, {
         life: 1.42 + Math.random() * 0.42 + (start === FINALE ? 0.40 : 0),
@@ -390,13 +446,14 @@ function drawShell(ctx, shell, age, w, h, sprites) {
   const fan = style === 'fan';
   const willow = style === 'kamuroWillow';
   const senrin = style === 'senrin';
+  const grand = style === 'grandCorona';
   const finale = start === FINALE;
-  const r = shell.size * Math.min(h, w * 0.80);
+  const r = grand ? shell.size * Math.max(h * 0.92, w * 0.64) : shell.size * Math.min(h, w * 0.80);
   const scale = Math.min(1.62, Math.max(0.70, Math.min(w, h) / 760));
-  const drag = fan ? 1.82 : willow ? 1.72 : 2.75;
-  const gravity = r * (fan ? 0.16 : willow ? 0.19 : 0.11);
-  const tail = willow ? 0.62 : fan ? 0.44 : 0.28;
-  const brightness = unit((finale ? 3.0 : 2.5) - age);
+  const drag = grand ? 1.62 : (fan ? 1.82 : willow ? 1.72 : 2.75);
+  const gravity = r * (grand ? 0.14 : (fan ? 0.16 : willow ? 0.19 : 0.11));
+  const tail = grand ? 0.68 : (willow ? 0.62 : fan ? 0.44 : 0.32);
+  const brightness = unit((grand ? 3.8 : (finale ? 3.1 : 2.6)) - age);
   const flash = Math.exp(-age * 7.0);
   const camDist = 2.55;
 
@@ -406,7 +463,7 @@ function drawShell(ctx, shell, age, w, h, sprites) {
   ctx.globalAlpha = flash * 0.90;
   spark(ctx, sprites[IVORY], x, y, r * 0.38);
 
-  const fade = shell.big && finale ? 1 - 0.68 * unit((age - 0.34) / 0.78) : 1;
+  const fade = grand ? (1 - 0.34 * unit((age - 1.10) / 1.65)) : (shell.big && finale ? 1 - 0.52 * unit((age - 0.55) / 0.95) : 1);
 
   for (const group of _headBatches.values()) {
     group[0].length = 0;
@@ -491,8 +548,8 @@ function drawShell(ctx, shell, age, w, h, sprites) {
     for (let b = 0; b < 3; b++) {
       const segs = group[b];
       if (!segs.length) continue;
-      ctx.lineWidth = scale * (willow ? 0.95 : 1.25) * DEPTH_WIDTH[b];
-      ctx.globalAlpha = shellAlpha * (willow ? 0.36 : 0.46) * DEPTH_ALPHA[b];
+      ctx.lineWidth = scale * (willow || grand ? 1.05 : 1.38) * DEPTH_WIDTH[b];
+      ctx.globalAlpha = shellAlpha * (willow || grand ? 0.42 : 0.52) * DEPTH_ALPHA[b];
       ctx.beginPath();
       for (let i = 0; i < segs.length; i += 4) {
         ctx.moveTo(segs[i], segs[i + 1]);
@@ -506,8 +563,8 @@ function drawShell(ctx, shell, age, w, h, sprites) {
     for (let b = 0; b < 3; b++) {
       const segs = group[b];
       if (!segs.length) continue;
-      ctx.lineWidth = scale * (willow ? 1.35 : 1.90) * DEPTH_WIDTH[b];
-      ctx.globalAlpha = shellAlpha * (willow ? 0.56 : 0.80) * DEPTH_ALPHA[b];
+      ctx.lineWidth = scale * (willow || grand ? 1.55 : 2.15) * DEPTH_WIDTH[b];
+      ctx.globalAlpha = shellAlpha * (willow || grand ? 0.68 : 0.88) * DEPTH_ALPHA[b];
       ctx.beginPath();
       for (let i = 0; i < segs.length; i += 4) {
         ctx.moveTo(segs[i], segs[i + 1]);
@@ -858,7 +915,7 @@ export class BlessingFinale {
       ctx.globalCompositeOperation = 'lighter';
       for (const shell of shells) {
         const dt = elapsed - shell.start;
-        if (dt < -LAUNCH || dt > 3.1) continue;
+        if (dt < -LAUNCH || dt > 3.9) continue;
         if (shell.audible) {
           const detail = { pan: (shell.x - 0.5) * 1.5, big: shell.big };
           if (!shell.launched) {

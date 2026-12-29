@@ -11,7 +11,7 @@ import { ScatterBlessings } from './ScatterBlessings.js';
 import { canvasPoint, isLandscapeRotated } from '../ui/MobileLandscape.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-const HOURGLASS_RISE_T = OPENING_IMPACT_T - 0.65;
+const HOURGLASS_RISE_T = OPENING_IMPACT_T - 0.15;
 const FIREWORK_COUNTDOWN_END = 3.46;
 
 const QUAD_VS = /* glsl */ `
@@ -197,11 +197,14 @@ export class Experience {
     this.countdownElapsed = null;
     this._lastCountdownDigit = null;
     this.fireworkCountdown = false;
+    this.yearTransitionProgress = 0;
+    this.yearTransitionActive = false;
+    this.yearTransitionDuration = 4.2;
     this.finaleActive = false;
     this._finaleFrameToggle = false;
     this.autoRotate = true;
 
-    this.introDuration = 3.6;
+    this.introDuration = 4.2;
     this.introElapsed = 0;
     this.introProgress = 0;
     this.introStarBurstDone = false;
@@ -473,6 +476,7 @@ export class Experience {
   setAge(age) {
     this.treeParticles.setAge(age);
     this.scatterBlessings?.setYear(age);
+    this.openingCountdown?.setYear?.(age);
     this._emitStatus();
   }
 
@@ -529,13 +533,39 @@ export class Experience {
     this.onCountdownTick?.(3);
   }
 
+  startYearTransition(durationSec = 4.2) {
+    this.yearTransitionDuration = Math.max(1.8, durationSec);
+    this.yearTransitionProgress = 0;
+    this.yearTransitionActive = true;
+  }
+
+  resetYearTransition() {
+    this.yearTransitionProgress = 0;
+    this.yearTransitionActive = false;
+  }
+
+  completeYearTransition() {
+    this.yearTransitionProgress = 1;
+    this.yearTransitionActive = false;
+  }
+
   startPhotoFireworks(options) {
+    this.completeYearTransition();
     if (this.openingActive) {
       this.openingActive = false;
       this.openingCountdown?.setVisible(false);
       if (this.camera.fov !== 47) {
         this.camera.fov = 47;
         this.camera.updateProjectionMatrix();
+      }
+    }
+    if (!this.introCompleted) {
+      this.introElapsed = this.introDuration;
+      this.introProgress = 1;
+      this.introCompleted = true;
+      if (!this.introUiRevealed) {
+        this.introUiRevealed = true;
+        this.onIntroReveal?.();
       }
     }
     const photos = this.photoWall.items.map((item) => item.dataUrl).filter(Boolean);
@@ -584,8 +614,28 @@ export class Experience {
       countdown = Math.min(3, Math.floor(countdown) + 0.75);
     }
     const ornamentScatter = Math.max(this.scatterFactor, clamp(countdown / 0.65, 0, 1) * (1 - restore));
-    this.treeParticles.update(dt, this.elapsed, pixelScale, this.scatterFactor, this.introProgress, countdown, restore);
-    this.ribbonMesh.update(this.elapsed, ornamentScatter, this.lerpState.ribbonColor, this.introProgress, this.photoWall.getTrackCount());
+    if (this.yearTransitionActive && !this.openingHeld) {
+      this.yearTransitionProgress = Math.min(
+        1,
+        this.yearTransitionProgress + dt / this.yearTransitionDuration
+      );
+      if (this.yearTransitionProgress >= 1) {
+        this.yearTransitionActive = false;
+      }
+    }
+    const displayTime = this.openingHeld ? 1.45 : this.elapsed;
+    this.treeParticles.update(
+      dt,
+      displayTime,
+      pixelScale,
+      this.scatterFactor,
+      this.introProgress,
+      countdown,
+      restore,
+      this.yearTransitionProgress,
+      this.mode === 'FOCUS' ? 1 : 0
+    );
+    this.ribbonMesh.update(displayTime, ornamentScatter, this.lerpState.ribbonColor, this.introProgress, this.photoWall.getTrackCount());
   }
 
   resolvePhotoAtNDC(ndcX, ndcY, padding = 0) {
@@ -741,6 +791,7 @@ export class Experience {
     this.openingImpactDone = false;
     this.openingCountdown?.reset();
     this.openingCountdown?.setVisible(this.openingActive);
+    this.resetYearTransition();
     this.onOpeningProgress(this.openingActive, 0);
     const baseDist = this._defaultDistance();
     this.yaw = -Math.PI * 0.85;
@@ -929,7 +980,7 @@ export class Experience {
       this.camera.fov = 47;
       this.camera.updateProjectionMatrix();
       this.photoWall.setVisible(false);
-      this.treeParticles.update(0, this.elapsed, pixelScale, 0, 1);
+      this.treeParticles.update(0, this.elapsed, pixelScale, 0, 1, -1, 0, -1);
       this.ribbonMesh.update(this.elapsed, 0, this.lerpState.ribbonColor, 1, this.photoWall.getTrackCount());
       this._updateCamera(false, this._isPortraitPhone() ? 5.40 : 5.10);
       this._renderFrame(false);
@@ -1413,13 +1464,13 @@ export class Experience {
         this.introElapsed += dt;
         this.introProgress = Math.min(1, this.introElapsed / this.introDuration);
 
-        if (!this.introStarBurstDone && this.introProgress >= 0.74) {
+        if (!this.introStarBurstDone && this.introProgress >= 0.82) {
           this.introStarBurstDone = true;
           this.sparkBurst.trigger(this._crownVec, this.targetTheme.sparkColors);
           this.treeParticles.triggerPulse(this._crownVec);
           this.onCrownBurst?.();
         }
-        if (!this.introUiRevealed && this.introProgress >= 0.72) {
+        if (!this.introUiRevealed && this.introProgress >= 0.80) {
           this.introUiRevealed = true;
           this.onIntroReveal();
         }
@@ -1475,7 +1526,7 @@ export class Experience {
       }
 
       const cu = this.compositeMat.uniforms;
-      cu.u_time.value = this.elapsed;
+      cu.u_time.value = this.openingHeld ? 1.45 : this.elapsed;
       cu.u_scatter.value = this.scatterFactor;
       cu.u_yaw.value = this.yaw;
       cu.u_intro.value = this.introProgress;
@@ -1484,8 +1535,10 @@ export class Experience {
         : (this.openingActive ? this.openingCountdown.getHorizonGlow(this.openingElapsed) : 0);
       this._updateTree(dt, pixelScale);
       this.sparkBurst.update(dt, pixelScale);
-      for (const star of this.shootingStars) {
-        star.update(dt, this.camera, this.introProgress, this.lerpState.ribbonColor);
+      if (!this.openingHeld) {
+        for (const star of this.shootingStars) {
+          star.update(dt, this.camera, this.introProgress, this.lerpState.ribbonColor);
+        }
       }
       const hidePhotosForCountdown = Boolean(this.fireworkCountdown || this.countdownElapsed != null);
       this.photoWall.update(
