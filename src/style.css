@@ -1493,6 +1493,389 @@ body.gesture-active .sound-toggle {
     inset 0 0 5px rgba(255, 240, 185, 0.65);
 }
 
+/* 二维码分享接收信封卡片 & 5秒跨年翻页倒计时 */
+body.invite-active .toolbar,
+body.invite-active .toolbar-restore,
+body.invite-active .sound-toggle,
+body.invite-active .landscape-toggle,
+body.invite-active .greeting,
+body.invite-active .hint,
+body.invite-active .brand-mark {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+.share-invite-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: radial-gradient(circle at 50% 42%, rgba(8, 22, 16, 0.24), rgba(2, 6, 4, 0.64));
+  opacity: 1;
+  transition:
+    opacity 0.52s ease,
+    backdrop-filter 0.48s ease,
+    -webkit-backdrop-filter 0.48s ease,
+    background 0.48s ease;
+}
+
+.share-invite-overlay[hidden] {
+  display: none;
+}
+
+.share-invite-overlay.is-envelope {
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  background: radial-gradient(circle at 50% 42%, rgba(10, 28, 20, 0.34), rgba(3, 7, 5, 0.72));
+}
+
+.share-invite-overlay.is-countdown {
+  backdrop-filter: blur(0px);
+  -webkit-backdrop-filter: blur(0px);
+  background: radial-gradient(circle at 50% 50%, rgba(4, 12, 8, 0.20), rgba(1, 4, 3, 0.52));
+}
+
+.share-invite-overlay.is-exiting {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.invite-card-stage,
+.countdown-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  transition: opacity 0.42s ease, transform 0.42s ease;
+}
+
+.share-invite-overlay.is-countdown .invite-card-stage,
+.share-invite-overlay:not(.is-countdown) .countdown-stage {
+  display: none;
+}
+
+.share-invite-overlay.is-opening .invite-card-stage {
+  opacity: 0;
+  transform: scale(1.04) translateY(-10px);
+}
+
+.invite-script {
+  font-family: "Great Vibes", "Cormorant Garamond", Georgia, serif;
+  font-size: clamp(54px, calc(11 * var(--view-w)), 82px);
+  line-height: 1.05;
+  color: #fff6de;
+  text-shadow:
+    0 2px 14px rgba(0, 0, 0, 0.65),
+    0 0 26px rgba(248, 212, 123, 0.55);
+  margin-bottom: 6px;
+}
+
+.invite-to-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  width: min(320px, calc(82 * var(--view-w)));
+  margin-bottom: 18px;
+}
+
+.invite-line {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(255, 240, 200, 0.55), transparent);
+}
+
+.invite-to-text {
+  font-family: "Cormorant Garamond", "STKaiti", "Kaiti SC", "Songti SC", serif;
+  font-size: clamp(15px, calc(4 * var(--view-w)), 19px);
+  letter-spacing: 0.08em;
+  color: rgba(255, 246, 224, 0.92);
+  white-space: nowrap;
+  max-width: 68%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.invite-envelope-wrap {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  width: min(296px, calc(76 * var(--view-w)));
+  animation: inviteFloat 3.6s ease-in-out infinite;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.invite-envelope-wrap:focus-visible {
+  outline: 1.5px solid rgba(255, 228, 148, 0.85);
+  outline-offset: 8px;
+  border-radius: 16px;
+}
+
+.invite-envelope-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.invite-flap {
+  transform-origin: 160px 56px;
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.share-invite-overlay.is-opening .invite-flap {
+  transform: scaleY(-0.92);
+}
+
+@keyframes inviteFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-7px); }
+}
+
+.invite-prompt {
+  margin: 12px 0 20px;
+  font-family: "STKaiti", "Kaiti SC", "Songti SC", serif;
+  font-size: clamp(15px, calc(4.1 * var(--view-w)), 18px);
+  letter-spacing: 0.14em;
+  color: rgba(255, 244, 218, 0.88);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.72);
+}
+
+.invite-accept-btn {
+  appearance: none;
+  border: 1px solid rgba(248, 218, 148, 0.56);
+  border-radius: 999px;
+  padding: 11px 32px;
+  background: rgba(12, 26, 20, 0.58);
+  color: #fff6dc;
+  font-family: "STKaiti", "Kaiti SC", "Songti SC", serif;
+  font-size: 16px;
+  letter-spacing: 0.18em;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow:
+    0 6px 24px rgba(0, 0, 0, 0.45),
+    0 0 18px rgba(248, 212, 123, 0.24),
+    inset 0 1px 0 rgba(255, 248, 224, 0.25);
+  transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+.invite-accept-btn:hover,
+.invite-accept-btn:active {
+  transform: translateY(-1px) scale(1.02);
+  border-color: rgba(255, 232, 168, 0.92);
+  background: rgba(22, 46, 34, 0.72);
+  box-shadow:
+    0 8px 28px rgba(0, 0, 0, 0.52),
+    0 0 26px rgba(248, 212, 123, 0.45);
+}
+
+/* Stage 2: 5秒翻页倒计时 */
+.countdown-date {
+  font-size: clamp(14px, calc(3.6 * var(--view-w)), 20px);
+  letter-spacing: 0.14em;
+  color: rgba(255, 250, 238, 0.94);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.78);
+  margin-bottom: clamp(22px, calc(5 * var(--view-h)), 38px);
+  white-space: nowrap;
+}
+
+.flip-clock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(10px, calc(2.8 * var(--view-w)), 26px);
+}
+
+.flip-card {
+  position: relative;
+  width: clamp(98px, calc(25.5 * var(--view-w)), 198px);
+  height: clamp(114px, calc(29 * var(--view-w)), 218px);
+  border-radius: clamp(12px, calc(2.6 * var(--view-w)), 22px);
+  background: linear-gradient(180deg, rgba(22, 26, 28, 0.90) 0%, rgba(12, 16, 18, 0.92) 100%);
+  box-shadow:
+    0 18px 42px rgba(0, 0, 0, 0.62),
+    0 0 0 1px rgba(255, 236, 190, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.10);
+  perspective: 720px;
+  overflow: hidden;
+  transition: box-shadow 0.35s ease;
+}
+
+.share-invite-overlay.is-midnight .flip-card {
+  box-shadow:
+    0 18px 44px rgba(0, 0, 0, 0.65),
+    0 0 28px rgba(248, 212, 123, 0.36),
+    0 0 0 1px rgba(255, 224, 146, 0.42);
+}
+
+.flip-top,
+.flip-bottom,
+.flip-flap-top,
+.flip-flap-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 50%;
+  overflow: hidden;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flip-top,
+.flip-flap-top {
+  top: 0;
+  background: linear-gradient(180deg, rgba(28, 32, 34, 0.96), rgba(18, 22, 24, 0.96));
+  transform-origin: 50% 100%;
+}
+
+.flip-bottom,
+.flip-flap-bottom {
+  bottom: 0;
+  background: linear-gradient(180deg, rgba(16, 19, 21, 0.96), rgba(12, 15, 17, 0.96));
+  transform-origin: 50% 0%;
+}
+
+.flip-top span,
+.flip-bottom span,
+.flip-flap-top span,
+.flip-flap-bottom span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 200%;
+  font-family: "SF Pro Display", "Segoe UI", "PingFang SC", "Helvetica Neue", Arial, sans-serif;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(64px, calc(16.8 * var(--view-w)), 134px);
+  line-height: 1;
+  letter-spacing: -0.04em;
+  background-image:
+    radial-gradient(circle at 28% 28%, rgba(255, 245, 196, 0.95) 0 4%, rgba(255, 180, 96, 0.45) 14%, transparent 34%),
+    radial-gradient(circle at 72% 36%, rgba(168, 228, 255, 0.95) 0 5%, rgba(112, 166, 255, 0.48) 18%, transparent 38%),
+    radial-gradient(circle at 52% 72%, rgba(255, 156, 214, 0.92) 0 5%, rgba(160, 122, 255, 0.42) 19%, transparent 40%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 240'%3E%3Crect width='240' height='240' fill='%23162238'/%3E%3Cg stroke-linecap='round' opacity='0.95'%3E%3Cg stroke='%23ffd882' stroke-width='2'%3E%3Cline x1='58' y1='64' x2='24' y2='36'/%3E%3Cline x1='58' y1='64' x2='62' y2='18'/%3E%3Cline x1='58' y1='64' x2='96' y2='34'/%3E%3Cline x1='58' y1='64' x2='106' y2='72'/%3E%3Cline x1='58' y1='64' x2='86' y2='104'/%3E%3Cline x1='58' y1='64' x2='44' y2='110'/%3E%3Cline x1='58' y1='64' x2='14' y2='86'/%3E%3C/g%3E%3Cg stroke='%2374d4ff' stroke-width='2.1'%3E%3Cline x1='172' y1='78' x2='132' y2='44'/%3E%3Cline x1='172' y1='78' x2='176' y2='24'/%3E%3Cline x1='172' y1='78' x2='218' y2='42'/%3E%3Cline x1='172' y1='78' x2='228' y2='88'/%3E%3Cline x1='172' y1='78' x2='208' y2='126'/%3E%3Cline x1='172' y1='78' x2='156' y2='128'/%3E%3Cline x1='172' y1='78' x2='122' y2='102'/%3E%3C/g%3E%3Cg stroke='%23ff8cd0' stroke-width='2.1'%3E%3Cline x1='116' y1='176' x2='72' y2='146'/%3E%3Cline x1='116' y1='176' x2='122' y2='126'/%3E%3Cline x1='116' y1='176' x2='166' y2='142'/%3E%3Cline x1='116' y1='176' x2='178' y2='190'/%3E%3Cline x1='116' y1='176' x2='148' y2='228'/%3E%3Cline x1='116' y1='176' x2='96' y2='230'/%3E%3Cline x1='116' y1='176' x2='60' y2='204'/%3E%3C/g%3E%3C/g%3E%3Cg fill='%23fff8e0'%3E%3Ccircle cx='34' cy='46' r='2.5'/%3E%3Ccircle cx='88' cy='40' r='2.2'/%3E%3Ccircle cx='146' cy='58' r='2.4'/%3E%3Ccircle cx='206' cy='60' r='2.8'/%3E%3Ccircle cx='192' cy='112' r='2.2'/%3E%3Ccircle cx='98' cy='148' r='2.6'/%3E%3Ccircle cx='152' cy='198' r='2.4'/%3E%3Ccircle cx='78' cy='196' r='2.2'/%3E%3Ccircle cx='120' cy='172' r='3'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: cover;
+  background-position: center;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 12px rgba(190, 212, 255, 0.25));
+}
+
+.flip-top span,
+.flip-flap-top span {
+  top: 0;
+}
+
+.flip-bottom span,
+.flip-flap-bottom span {
+  bottom: 0;
+}
+
+.flip-flap-top {
+  z-index: 3;
+  opacity: 0;
+}
+
+.flip-flap-bottom {
+  z-index: 2;
+  opacity: 0;
+  transform: rotateX(90deg);
+}
+
+.flip-card.is-flipping .flip-flap-top {
+  opacity: 1;
+  animation: flipTopDown 0.28s ease-in forwards;
+}
+
+.flip-card.is-flipping .flip-flap-bottom {
+  opacity: 1;
+  animation: flipBottomDown 0.28s 0.26s ease-out forwards;
+}
+
+.flip-hinge {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 2px;
+  transform: translateY(-50%);
+  background: rgba(0, 0, 0, 0.68);
+  z-index: 4;
+  pointer-events: none;
+}
+
+@keyframes flipTopDown {
+  0% { transform: rotateX(0deg); }
+  100% { transform: rotateX(-90deg); }
+}
+
+@keyframes flipBottomDown {
+  0% { transform: rotateX(90deg); }
+  100% { transform: rotateX(0deg); }
+}
+
+.countdown-caption {
+  margin-top: clamp(22px, calc(5 * var(--view-h)), 38px);
+  font-size: clamp(16px, calc(4.2 * var(--view-w)), 24px);
+  letter-spacing: 0.14em;
+  color: rgba(255, 248, 232, 0.92);
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
+  transition: color 0.35s ease, text-shadow 0.35s ease;
+  white-space: nowrap;
+}
+
+.share-invite-overlay.is-midnight .countdown-caption {
+  color: #ffe8a6;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.82), 0 0 22px rgba(248, 212, 123, 0.65);
+}
+
+@media (max-width: 400px) {
+  .flip-clock {
+    gap: 8px;
+  }
+
+  .flip-card {
+    width: 96px;
+    height: 112px;
+  }
+
+  .flip-top span,
+  .flip-bottom span,
+  .flip-flap-top span,
+  .flip-flap-bottom span {
+    font-size: 62px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .invite-envelope-wrap {
+    animation: none;
+  }
+
+  .share-invite-overlay,
+  .invite-card-stage,
+  .countdown-stage {
+    transition: none;
+  }
+
+  .flip-card.is-flipping .flip-flap-top,
+  .flip-card.is-flipping .flip-flap-bottom {
+    animation: none;
+    opacity: 0;
+  }
+}
+
 .hand-reticle.is-locked::after {
   transform: translate(-50%, -50%) scale(1);
 }

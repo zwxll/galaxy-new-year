@@ -208,7 +208,8 @@ export class Experience {
     this.introUiRevealed = false;
     this.introCompleted = false;
     this.openingElapsed = 0;
-    this.openingActive = !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    this.openingHeld = Boolean(options.holdOpening);
+    this.openingActive = !this.openingHeld && !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
     this.openingImpactDone = false;
 
     const baseDist = this._defaultDistance();
@@ -712,6 +713,17 @@ export class Experience {
     this.setMode('TREE');
   }
 
+  releaseOpeningHold() {
+    if (!this.openingHeld) return;
+    this.openingHeld = false;
+    this.openingElapsed = 0;
+    this.openingActive = !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
+    this.openingImpactDone = false;
+    this.openingCountdown?.reset();
+    this.openingCountdown?.setVisible(this.openingActive);
+    this.onOpeningProgress(this.openingActive, 0);
+  }
+
   replayIntro() {
     this.focusedPhotoId = null;
     this.focusedBlessingId = null;
@@ -724,6 +736,7 @@ export class Experience {
     this.introUiRevealed = false;
     this.introCompleted = false;
     this.openingElapsed = 0;
+    this.openingHeld = false;
     this.openingActive = !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches;
     this.openingImpactDone = false;
     this.openingCountdown?.reset();
@@ -1102,7 +1115,7 @@ export class Experience {
   }
 
   _renderFrame(drawPhotoFireworks = true) {
-    const hideForOpening = this.openingActive && this.openingElapsed < HOURGLASS_RISE_T;
+    const hideForOpening = this.openingHeld || (this.openingActive && this.openingElapsed < HOURGLASS_RISE_T);
     const hideTree = hideForOpening || (drawPhotoFireworks && this.photoFireworks.showingPhotos && !this.fireworkCountdown);
     this.treeParticles.setTreeVisible(!hideTree);
     this.ribbonMesh.mesh.visible = !hideTree && (this.scatterFactor ?? 0) < 0.85 && (this.photoWall.getTrackCount?.() ?? 1) > 0;
@@ -1389,7 +1402,7 @@ export class Experience {
         this.onOpeningProgress(false, OPENING_DURATION);
       }
 
-      if ((!this.openingActive || this.openingElapsed >= HOURGLASS_RISE_T) && this.introProgress < 1) {
+      if (!this.openingHeld && (!this.openingActive || this.openingElapsed >= HOURGLASS_RISE_T) && this.introProgress < 1) {
         this.introElapsed += dt;
         this.introProgress = Math.min(1, this.introElapsed / this.introDuration);
 
@@ -1409,7 +1422,7 @@ export class Experience {
         }
       }
 
-      if (!this.openingActive && !this.dragging.size && !this._handDetected && this.autoRotate && this.mode !== 'FOCUS' && !this.hoveredPhotoId && !this.hoveredBlessingId) {
+      if (!this.openingHeld && !this.openingActive && !this.dragging.size && !this._handDetected && this.autoRotate && this.mode !== 'FOCUS' && !this.hoveredPhotoId && !this.hoveredBlessingId) {
         const rotSpeed = this.mode === 'SCATTER' ? 0.032 : 0.035;
         this.targetYaw += dt * rotSpeed;
       }
@@ -1455,7 +1468,9 @@ export class Experience {
       cu.u_scatter.value = this.scatterFactor;
       cu.u_yaw.value = this.yaw;
       cu.u_intro.value = this.introProgress;
-      cu.u_openingGlow.value = this.openingActive ? this.openingCountdown.getHorizonGlow(this.openingElapsed) : 0;
+      cu.u_openingGlow.value = this.openingHeld
+        ? 1.0
+        : (this.openingActive ? this.openingCountdown.getHorizonGlow(this.openingElapsed) : 0);
       this._updateTree(dt, pixelScale);
       this.sparkBurst.update(dt, pixelScale);
       for (const star of this.shootingStars) {

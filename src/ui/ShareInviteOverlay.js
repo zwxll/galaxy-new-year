@@ -1,0 +1,236 @@
+const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+
+export function formatInviteRecipient(rawTo = '') {
+  const cleaned = String(rawTo || '')
+    .trim()
+    .replace(/^to\s*[:：]\s*/i, '')
+    .trim();
+  return `To: ${cleaned || '亲爱的你'}`;
+}
+
+export function getCountdownMeta(age) {
+  const digits = String(age ?? '').replace(/\D+/g, '').slice(0, 4);
+  const parsed = digits.length === 4 ? Number(digits) : NaN;
+  const targetYear = Number.isInteger(parsed) && parsed >= 1970 && parsed <= 9999 ? parsed : 2027;
+  const prevYear = targetYear - 1;
+
+  if (targetYear === 2027) {
+    return {
+      targetYear,
+      prevYear,
+      eveDate: '2026年12月31日  冬月廿三  周四',
+      newYearDate: '2027年1月1日  元旦',
+      eveCaption: '--2026 杀青快乐--',
+      newYearCaption: '--2027 新年快乐--',
+    };
+  }
+
+  const weekday = WEEKDAYS[new Date(prevYear, 11, 31).getDay()];
+  return {
+    targetYear,
+    prevYear,
+    eveDate: `${prevYear}年12月31日  ${weekday}`,
+    newYearDate: `${targetYear}年1月1日  元旦`,
+    eveCaption: `--${prevYear} 杀青快乐--`,
+    newYearCaption: `--${targetYear} 新年快乐--`,
+  };
+}
+
+const FLIP_STEPS = [
+  { h: '23', m: '59', s: '56', tick: 4 },
+  { h: '23', m: '59', s: '57', tick: 3 },
+  { h: '23', m: '59', s: '58', tick: 2 },
+  { h: '23', m: '59', s: '59', tick: 1 },
+  { h: '00', m: '00', s: '00', tick: 0, midnight: true },
+];
+
+export class ShareInviteOverlay {
+  constructor({
+    root,
+    blessing,
+    onAccept,
+    onTick,
+    onComplete,
+    stepMs = 1000,
+    openDelayMs = 380,
+    finaleHoldMs = 700,
+    fadeOutMs = 520,
+    setTimer = (fn, ms) => setTimeout(fn, ms),
+    clearTimer = (id) => clearTimeout(id),
+    body = globalThis.document?.body || null,
+  } = {}) {
+    this.root = root || null;
+    this.blessing = blessing || {};
+    this.onAccept = onAccept || (() => {});
+    this.onTick = onTick || (() => {});
+    this.onComplete = onComplete || (() => {});
+    this.stepMs = stepMs;
+    this.openDelayMs = openDelayMs;
+    this.finaleHoldMs = finaleHoldMs;
+    this.fadeOutMs = fadeOutMs;
+    this.setTimer = setTimer;
+    this.clearTimer = clearTimer;
+    this.body = body;
+
+    this.active = false;
+    this.stage = 'idle';
+    this.timers = [];
+    this.current = { h: '23', m: '59', s: '55' };
+    this.meta = getCountdownMeta(this.blessing?.age);
+
+    this.recipientEl = this._q('#invite-to-text');
+    this.acceptBtn = this._q('#btn-invite-accept');
+    this.envelopeBtn = this._q('#invite-envelope-trigger');
+    this.dateEl = this._q('#countdown-date');
+    this.captionEl = this._q('#countdown-caption');
+    this.hoursCard = this._q('#flip-hours');
+    this.minutesCard = this._q('#flip-minutes');
+    this.secondsCard = this._q('#flip-seconds');
+
+    this._onAcceptClick = () => this.accept();
+  }
+
+  _q(selector) {
+    return this.root?.querySelector?.(selector) || null;
+  }
+
+  _schedule(fn, delay) {
+    const id = this.setTimer(fn, delay);
+    this.timers.push(id);
+    return id;
+  }
+
+  _clearTimers() {
+    for (const id of this.timers) {
+      this.clearTimer(id);
+    }
+    this.timers = [];
+  }
+
+  _setCardStatic(card, value) {
+    if (!card) return;
+    card.classList?.remove('is-flipping');
+    for (const sel of ['.flip-top span', '.flip-bottom span', '.flip-flap-top span', '.flip-flap-bottom span']) {
+      const span = card.querySelector?.(sel);
+      if (span) span.textContent = value;
+    }
+  }
+
+  _flipCard(card, fromValue, toValue) {
+    if (!card || fromValue === toValue) return;
+    const topSpan = card.querySelector?.('.flip-top span');
+    const bottomSpan = card.querySelector?.('.flip-bottom span');
+    const flapTopSpan = card.querySelector?.('.flip-flap-top span');
+    const flapBottomSpan = card.querySelector?.('.flip-flap-bottom span');
+
+    if (topSpan) topSpan.textContent = toValue;
+    if (bottomSpan) bottomSpan.textContent = fromValue;
+    if (flapTopSpan) flapTopSpan.textContent = fromValue;
+    if (flapBottomSpan) flapBottomSpan.textContent = toValue;
+
+    card.classList?.remove('is-flipping');
+    // Force reflow so consecutive 1s flips replay the keyframe reliably.
+    if (typeof card.offsetWidth === 'number') void card.offsetWidth;
+    card.classList?.add('is-flipping');
+
+    this._schedule(() => {
+      if (bottomSpan) bottomSpan.textContent = toValue;
+      card.classList?.remove('is-flipping');
+    }, Math.min(620, Math.max(120, this.stepMs * 0.62)));
+  }
+
+  _bindAccept(attach) {
+    const method = attach ? 'addEventListener' : 'removeEventListener';
+    this.acceptBtn?.[method]?.('click', this._onAcceptClick);
+    this.envelopeBtn?.[method]?.('click', this._onAcceptClick);
+  }
+
+  show() {
+    if (!this.root) return;
+    this._clearTimers();
+    this.meta = getCountdownMeta(this.blessing?.age);
+    this.current = { h: '23', m: '59', s: '55' };
+
+    if (this.recipientEl) {
+      this.recipientEl.textContent = formatInviteRecipient(this.blessing?.to);
+    }
+    if (this.dateEl) this.dateEl.textContent = this.meta.eveDate;
+    if (this.captionEl) this.captionEl.textContent = this.meta.eveCaption;
+    this._setCardStatic(this.hoursCard, this.current.h);
+    this._setCardStatic(this.minutesCard, this.current.m);
+    this._setCardStatic(this.secondsCard, this.current.s);
+
+    this.root.hidden = false;
+    this.root.classList?.remove('is-opening', 'is-countdown', 'is-midnight', 'is-exiting');
+    this.root.classList?.add('is-envelope');
+    this.body?.classList?.add('invite-active');
+
+    this.active = true;
+    this.stage = 'envelope';
+    this._bindAccept(true);
+  }
+
+  accept() {
+    if (this.stage !== 'envelope') return;
+    this.stage = 'opening';
+    this._bindAccept(false);
+    this.root?.classList?.add('is-opening');
+
+    // Run synchronously inside the user gesture to unlock mobile audio.
+    this.onAccept();
+
+    this._schedule(() => {
+      if (this.stage !== 'opening') return;
+      this.stage = 'countdown';
+      this.root?.classList?.remove('is-envelope', 'is-opening');
+      this.root?.classList?.add('is-countdown');
+      this.onTick(5);
+
+      FLIP_STEPS.forEach((step, index) => {
+        this._schedule(() => {
+          if (this.stage !== 'countdown') return;
+          const prev = this.current;
+          this.current = { h: step.h, m: step.m, s: step.s };
+          this._flipCard(this.hoursCard, prev.h, step.h);
+          this._flipCard(this.minutesCard, prev.m, step.m);
+          this._flipCard(this.secondsCard, prev.s, step.s);
+
+          if (step.midnight) {
+            if (this.dateEl) this.dateEl.textContent = this.meta.newYearDate;
+            if (this.captionEl) this.captionEl.textContent = this.meta.newYearCaption;
+            this.root?.classList?.add('is-midnight');
+          }
+          this.onTick(step.tick);
+
+          if (step.midnight) {
+            this._schedule(() => {
+              if (this.stage !== 'countdown') return;
+              this.root?.classList?.add('is-exiting');
+              this.onComplete();
+              this._schedule(() => {
+                if (this.stage === 'done') return;
+                this._finish();
+              }, this.fadeOutMs);
+            }, this.finaleHoldMs);
+          }
+        }, this.stepMs * (index + 1));
+      });
+    }, this.openDelayMs);
+  }
+
+  _finish() {
+    this._clearTimers();
+    this._bindAccept(false);
+    this.stage = 'done';
+    this.active = false;
+    if (this.root) {
+      this.root.hidden = true;
+      this.root.classList?.remove('is-envelope', 'is-opening', 'is-countdown', 'is-midnight', 'is-exiting');
+    }
+    this.body?.classList?.remove('invite-active');
+  }
+
+  destroy() {
+    this._finish();
+  }
+}

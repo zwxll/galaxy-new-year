@@ -6,6 +6,7 @@ import { setupMobileLandscape } from './ui/MobileLandscape.js';
 import { PhotoStore } from './storage/PhotoStore.js';
 import { readTreeShare, treeShareUrl } from './storage/TreeShare.js';
 import { SoundEngine } from './audio/SoundEngine.js';
+import { ShareInviteOverlay } from './ui/ShareInviteOverlay.js';
 
 const canvas = document.getElementById('scene');
 const errorOverlay = document.getElementById('webgl-error');
@@ -59,8 +60,9 @@ async function start() {
   let controls = null;
   let landscape;
   let experience = null;
+  let inviteOverlay = null;
   const syncPlayback = () => landscape?.setPlaying(
-    !experience?.introCompleted || Boolean(controls?.openingPlaying) || experience?.photoFireworks?.playing
+    Boolean(inviteOverlay?.active) || !experience?.introCompleted || Boolean(controls?.openingPlaying) || experience?.photoFireworks?.playing
   );
   const sound = new SoundEngine();
 
@@ -111,11 +113,13 @@ async function start() {
   let lastOpeningAlpha = -1;
 
   experience = new Experience(canvas, {
+    holdOpening: Boolean(sharedTree),
     onStatus: (info) => controls?.updateStatus(info),
     onError: (msg) => showFatalError(msg),
     onSpark: (_point, ndcX = 0) => sound.playSpark(ndcX * 0.65),
     onFirstFrame: () => {
       particlesReady = true;
+      if (inviteOverlay?.active) return;
       unlockMusic({ fromGesture: gestureUnlockedPending }).then((ok) => {
         if (!ok && sound.enabled && !sound.isPlaying) {
           controls?.showAutoplayPrompt();
@@ -197,6 +201,22 @@ async function start() {
     sound,
     onOpeningPlaybackChange: syncPlayback,
   });
+
+  if (sharedTree) {
+    inviteOverlay = new ShareInviteOverlay({
+      root: document.getElementById('share-invite-overlay'),
+      blessing: sharedTree.blessing,
+      onAccept: () => {
+        unlockMusic({ fromGesture: true });
+      },
+      onTick: (step) => sound.playCountdownTick(step),
+      onComplete: () => {
+        experience.releaseOpeningHold();
+        syncPlayback();
+      },
+    });
+    inviteOverlay.show();
+  }
 
   landscape = setupMobileLandscape(
     document.getElementById('btn-landscape'),

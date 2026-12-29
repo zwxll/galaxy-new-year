@@ -562,7 +562,14 @@ export class SoundEngine {
 
   playCountdownTick(step) {
     if (!this.enabled || this.suspendedByPage || !this.ctx || this.ctx.state !== 'running') return;
-    const freq = step === 3 ? 523.25 : step === 2 ? 659.25 : step === 1 ? 783.99 : 0;
+    if (step === 0) {
+      [523.25, 659.25, 1046.5].forEach((freq, idx) => {
+        this.playBellNote(freq, 0.95, 0.11, idx * 0.04, this.sfxGain, (idx - 1) * 0.25);
+      });
+      return;
+    }
+    const freqs = { 5: 392.0, 4: 440.0, 3: 523.25, 2: 659.25, 1: 783.99 };
+    const freq = freqs[step] || 0;
     if (!freq) return;
     this.playBellNote(freq, 0.45, 0.14, 0, this.sfxGain);
     this.playBellNote(freq * 2, 0.30, 0.06, 0.02, this.sfxGain);
