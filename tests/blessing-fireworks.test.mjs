@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BlessingFinale } from '../src/ui/BlessingFinale.js';
+import { planShow } from '../src/ui/BlessingFinale.js';
 import { Controls } from '../src/ui/Controls.js';
 import { TreeParticles } from '../src/scene/TreeParticles.js';
 import { THEMES } from '../src/config/themes.js';
@@ -30,85 +30,44 @@ test('keeps optional firework text in shared blessings and bounds both fields', 
   });
 });
 
-test('sanitizes blessing age in shared manifest and rebuilds cake age topper particles', () => {
+test('sanitizes blessing age in shared manifest and rebuilds tree year topper particles', () => {
   const shareId = '12345678-1234-4123-8123-123456789abc';
   const manifest = {
     photos: [],
     files: [],
-    blessing: { to: '给你', age: ' 18岁!2 ', lines: ['生日快乐'] },
+    blessing: { to: '给你', age: ' 2027年! ', lines: ['新年快乐'] },
   };
-  assert.equal(sanitizeManifest(manifest, shareId).blessing.age, '182');
+  assert.equal(sanitizeManifest(manifest, shareId).blessing.age, '2027');
 
   manifest.blessing.age = 'abc';
   assert.equal('age' in sanitizeManifest(manifest, shareId).blessing, false);
 
-  const cake = new TreeParticles(THEMES.pinkGold);
-  const initialCount = cake.rebuild(0.16, 1.24);
+  const tree = new TreeParticles(THEMES.pinkGold);
+  const initialCount = tree.rebuild(0.16, 1.24);
   assert.ok(initialCount > 10000);
-  assert.equal(cake.ageText, '18');
-  cake.setAge('25岁');
-  assert.equal(cake.ageText, '25');
-  assert.equal(cake.particleCount, initialCount);
-  cake.setAge('');
-  assert.equal(cake.ageText, '');
-  assert.ok(cake.particleCount > 10000);
-  cake.dispose();
+  assert.equal(tree.ageText, '2027');
+  tree.setAge('2028年');
+  assert.equal(tree.ageText, '2028');
+  assert.equal(tree.particleCount, initialCount);
+  tree.setAge('');
+  assert.equal(tree.ageText, '');
+  assert.ok(tree.particleCount > 10000);
+  tree.dispose();
 });
 
-test('the show without photos mixes single and consecutive bursts half a second apart', (t) => {
-  t.mock.method(Math, 'random', () => 0.5);
-  const noop = () => {};
-  let frame;
-  globalThis.requestAnimationFrame = (render) => { frame = render; return 1; };
-  globalThis.cancelAnimationFrame = () => { frame = null; };
-  t.after(() => {
-    delete globalThis.window;
-    delete globalThis.document;
-    delete globalThis.requestAnimationFrame;
-    delete globalThis.cancelAnimationFrame;
-  });
-
-  for (const [width, height, count, minRadius] of [[390, 844, 8, 90], [1280, 720, 10, 155]]) {
-    let now = 0;
-    let radius = 0;
-    const flashes = new Map();
-    const ctx = {
-      createRadialGradient: () => ({ addColorStop: noop }),
-      measureText: () => ({ width: 30 }),
-      getImageData: () => ({ data: [] }),
-      setTransform: noop, clearRect: noop, fillRect: noop, fillText: noop, strokeText: noop,
-      beginPath: noop, moveTo: noop, lineTo: noop, stroke: noop,
-      drawImage(_sprite, left, top, diameter) {
-        const x = Math.round(left + diameter / 2);
-        const y = Math.round(top + diameter / 2);
-        if (diameter >= 40 && !flashes.has(`${x},${y}`)) flashes.set(`${x},${y}`, { x, y, now });
-        if (now === 1080 && this.strokeStyle === '#ffc877') {
-          const first = flashes.values().next().value;
-          radius = Math.max(radius, Math.hypot(x - first.x, y - first.y));
-        }
-      },
-    };
-    const canvas = { getContext: () => ctx, setAttribute: noop };
-    globalThis.window = { innerWidth: width, innerHeight: height, matchMedia: () => ({ matches: false }) };
-    globalThis.document = { createElement: () => canvas };
-    const finale = new BlessingFinale(canvas, () => ({ accent: '#ffd082', textColor: '#fff7e2' }));
-    const complete = t.mock.fn();
-    Controls.prototype.playFireworksWithoutPhotos.call({ finale, blessing: {} }, complete);
-
-    for (; frame && now <= 15000; now += 40) frame(now);
-
-    const sideBursts = [...flashes.values()].filter((flash) => flash.x !== width / 2);
-    assert.equal(sideBursts.length, count);
-    assert.ok(radius > minRadius, `Burst radius ${radius} should exceed ${minRadius}`);
-    for (let index = 1; index < sideBursts.length; index++) {
-      const gap = sideBursts[index].now - sideBursts[index - 1].now;
-      assert.ok(gap >= 460 && gap <= 540, `Unexpected gap of ${gap} ms`);
-    }
-    const sides = sideBursts.map(({ x }) => x < width / 2 ? 'L' : 'R').join('');
-    for (const pattern of ['LL', 'RR', 'LRL', 'RLR']) {
-      assert.ok(sides.includes(pattern), `Missing ${pattern} in ${sides}`);
-    }
-    assert.equal(complete.mock.callCount(), 1);
+test('final salvo fires together across the sky after overlapping multicolour volleys', () => {
+  for (const compact of [false, true]) {
+    const shells = planShow(compact);
+    const last = Math.max(...shells.map(s => s.start));
+    const finale = shells.filter(s => s.start === last);
+    assert.ok(finale.length >= 9);
+    assert.ok(finale.some(s => s.x === 0.5 && s.big));
+    assert.ok(finale.some(s => s.x < 0.2) && finale.some(s => s.x > 0.8));
+    assert.ok(new Set(finale.map(s => s.color)).size >= 5);
+    assert.ok(new Set(shells.map(s => s.style)).size >= 6);
+    const earlier = shells.filter(s => s.start < last);
+    assert.ok(earlier.some(s => earlier.filter(b => b.start === s.start).length >= 3));
+    assert.ok(earlier.length >= 14);
   }
 });
 
@@ -143,13 +102,13 @@ function mockOpening(t) {
       photoWall: { items: [] },
       startCountdown: t.mock.fn(), startPhotoFireworks: t.mock.fn(),
     },
-    finale: { cancel() {}, play: t.mock.fn() },
+    finale: { cancel: t.mock.fn(), play: t.mock.fn() },
     _preloadBlessingFonts: async () => true,
     _waitForBlessingFonts: async () => true,
   });
 }
 
-test('fades the blessing for three seconds after the last character before starting fireworks', async (t) => {
+test('fades the blessing for three seconds after the last character before playing full-screen fireworks and countdown', async (t) => {
   const controls = mockOpening(t);
   await controls.playIntroPoetry();
 
@@ -164,13 +123,16 @@ test('fades the blessing for three seconds after the last character before start
   assert.equal(startedFading(), true);
   t.mock.timers.tick(2999);
   assert.equal(controls.finale.play.mock.callCount(), 0);
-  t.mock.timers.tick(1);
-  assert.equal(controls.finale.play.mock.callCount(), 1);
-  const completeOpening = controls.finale.play.mock.calls[0].arguments[1];
   assert.equal(controls.experience.startPhotoFireworks.mock.callCount(), 0);
-  completeOpening();
-  assert.equal(controls.experience.startPhotoFireworks.mock.callCount(), 1);
+  t.mock.timers.tick(1);
+  assert.equal(controls.finale.play.mock.callCount(), 1, 'should play full-screen fireworks before countdown');
+  const [, completeFinale, opts] = controls.finale.play.mock.calls[0].arguments;
+  assert.equal(opts, undefined);
+  assert.equal(controls.experience.startPhotoFireworks.mock.callCount(), 0);
   assert.equal(controls.experience.startCountdown.mock.callCount(), 0);
+  completeFinale();
+  assert.equal(controls.experience.startPhotoFireworks.mock.callCount(), 1);
+  assert.deepEqual(controls.experience.startPhotoFireworks.mock.calls[0].arguments, [{ skipEmptyFinale: true }]);
 });
 
 test('keeps the default opening blessing and skips automatic fireworks on an empty first visit', async (t) => {
@@ -184,18 +146,25 @@ test('keeps the default opening blessing and skips automatic fireworks on an emp
   t.mock.timers.tick(3000);
   await Promise.resolve();
   assert.equal(controls.finale.play.mock.callCount(), 0);
+  assert.equal(controls.experience.startPhotoFireworks.mock.callCount(), 0);
   assert.deepEqual(playback, [true, false]);
 });
 
-test('cancelling the opening stops its playback and pending fireworks', async (t) => {
+test('cancelling the opening stops its playback, full-screen fireworks, and pending countdown', async (t) => {
   const controls = mockOpening(t);
   const playback = [];
   controls.onOpeningPlaybackChange = () => playback.push(controls.openingPlaying);
   await controls.playIntroPoetry();
+  t.mock.timers.tick(314);
+  t.mock.timers.tick(3000);
+  assert.equal(controls.finale.play.mock.callCount(), 1);
+  const [, lateComplete] = controls.finale.play.mock.calls[0].arguments;
   controls.cancelIntroPoetry();
+  assert.equal(controls.finale.cancel.mock.callCount(), 2);
+  lateComplete();
   t.mock.timers.tick(5000);
   assert.deepEqual(playback, [true, false]);
-  assert.equal(controls.finale.play.mock.callCount(), 0);
+  assert.equal(controls.experience.startPhotoFireworks.mock.callCount(), 0);
 });
 
 test('automatic fireworks still play with a saved signer, firework text, or uploaded photo', async (t) => {
@@ -207,18 +176,29 @@ test('automatic fireworks still play with a saved signer, firework text, or uplo
   };
   for (const field of ['sender', 'fireworkText']) {
     controls.blessing = { ...controls._loadBlessing(), [field]: '小雪' };
+    controls.experience.startPhotoFireworks.mock.resetCalls();
     controls.finale.play.mock.resetCalls();
     await playOpening();
     assert.equal(controls.finale.play.mock.callCount(), 1);
+    assert.equal(controls.experience.startPhotoFireworks.mock.callCount(), 0);
+    controls.finale.play.mock.calls[0].arguments[1]();
+    assert.equal(controls.experience.startPhotoFireworks.mock.callCount(), 1);
+    assert.deepEqual(controls.experience.startPhotoFireworks.mock.calls[0].arguments, [{ skipEmptyFinale: true }]);
   }
   controls.blessing = controls._loadBlessing();
+  controls.experience.startPhotoFireworks.mock.resetCalls();
   controls.finale.play.mock.resetCalls();
   let finishLoading;
   controls.storedPhotosReady = new Promise(resolve => { finishLoading = resolve; });
   await playOpening();
   assert.equal(controls.finale.play.mock.callCount(), 0);
+  assert.equal(controls.experience.startPhotoFireworks.mock.callCount(), 0);
   controls.experience.photoWall.items.push({ dataUrl: 'uploaded-photo' });
   finishLoading();
   await Promise.resolve();
   assert.equal(controls.finale.play.mock.callCount(), 1);
+  assert.equal(controls.experience.startPhotoFireworks.mock.callCount(), 0);
+  controls.finale.play.mock.calls[0].arguments[1]();
+  assert.equal(controls.experience.startPhotoFireworks.mock.callCount(), 1);
+  assert.deepEqual(controls.experience.startPhotoFireworks.mock.calls[0].arguments, [{ skipEmptyFinale: true }]);
 });

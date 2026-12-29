@@ -8,7 +8,9 @@ const LAUNCH_SECONDS = 0.64;
 const STAGGER_SECONDS = 1;
 const PHOTO_CUTOFF = 1.2;
 const SPARK_RAYS = 228;
-const SPARK_TAIL = 6;
+const SPARK_TAIL = 10;
+const SIDE_RAYS = 136;
+const SIDE_COUNT = 8;
 const MAX_CACHE_ENTRIES = 8;
 
 const CENTER_SLOT = [0.50, 0.50, 0.90, 0.82];
@@ -39,7 +41,7 @@ export function fireworkPhotoLayout(width, height, aspect, slot, slots = 1, mobi
   const layout = compact ? portrait : landscape;
   const center = mobile ? MOBILE_CENTER_SLOT : CENTER_SLOT;
   const [x, y, widthRatio, heightRatio] = slots === 1 ? center : layout[slots][slot];
-  const photoWidth = Math.min(width * widthRatio, height * heightRatio * aspect);
+  const photoWidth = Math.min(width * widthRatio, height * heightRatio * aspect) * (slots === 1 ? 0.78 : 0.84);
   return { x: width * x, y: height * y, width: photoWidth, height: photoWidth / aspect };
 }
 
@@ -141,6 +143,8 @@ uniform float u_sparkSize;
 uniform float u_motion;
 uniform vec2 u_extent;
 uniform vec2 u_sparkExtent;
+uniform vec2 u_slot;
+uniform float u_hue;
 uniform vec3 u_accent;
 varying vec3 v_color;
 varying float v_alpha;
@@ -151,6 +155,44 @@ void main() {
   float seed = fract(sin(i * 17.483 + 0.5) * 47531.33);
   float cooling = fract(sin(i * 41.231 + 2.17) * 46271.71);
   float angle = i * 2.399963;
+  // Alternate the sides in the free space around this photo. If the image
+  // fills a portrait slot horizontally the bursts move above and below it.
+  if (position.z > 0.0) {
+    float shell = position.z - 1.0;
+    float side = mod(shell, 2.0) * 2.0 - 1.0;
+    float pair = floor(shell * 0.5);
+    float delay = 0.77 + pair * 0.88 + mod(shell, 2.0) * 0.21;
+    float age = u_age - delay;
+    if (age < 0.0 || age > 2.45) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      gl_PointSize = 0.0;
+      return;
+    }
+    float t = max(0.0, age - tail * (pair == 2.0 ? 0.55 : 0.25));
+    angle += 0.075 * seed;
+    vec2 room = u_slot - u_extent;
+    bool vertical = room.y > room.x;
+    float span = vertical ? room.y : room.x;
+    float offset = (vertical ? u_extent.y : u_extent.x) * 0.5 + span * 0.23;
+    float crossPos = sin(pair * 2.4 + side * 0.55 - 1.1) * 0.27;
+    vec2 center = vertical ? vec2(crossPos * u_slot.x, side * offset)
+                           : vec2(side * offset, crossPos * u_slot.y);
+    float radius = min(0.245 * min(u_slot.x, u_slot.y), span * 0.34);
+    float speed = pair == 1.0 ? 0.86 + 0.15 * seed : sqrt(1.0 - cooling * cooling) * (0.75 + 0.3 * seed);
+    bool inner = mod(i, 4.0) == 0.0;
+    vec2 ray = vec2(cos(angle), sin(angle)) * speed * (inner ? 0.57 : 1.0);
+    vec2 pt = center + radius * (ray * (1.0 - exp(-3.3 * t)) - vec2(0.0, (0.15 + 0.12 * cooling) * t * t));
+    float hue = shell * 2.26 + u_hue;
+    v_color = inner ? vec3(1.0, 0.86, 0.55) : 0.62 + 0.51 * cos(hue + vec3(0.0, 2.1, 4.2));
+    float light = 1.0 - smoothstep(0.36, 1.08 + seed * 0.8, t);
+    v_alpha = light * (1.0 - tail) * (0.78 + 0.22 * sin(i + 17.0 * age));
+    vec2 edge = abs(pt) - u_extent * 0.5;
+    v_alpha *= smoothstep(-0.035, 0.065, max(edge.x, edge.y)) * u_motion
+      * (1.0 - smoothstep(3.96, ${SHOT_SECONDS}, u_age));
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(pt, 0.0, 1.0);
+    gl_PointSize = clamp(u_sparkSize * (2.2 + 2.25 * seed) * (1.0 - 0.70 * tail), 1.0, 17.0);
+    return;
+  }
   float size = 1.0;
   vec3 p;
   if (u_age < ${LAUNCH_SECONDS}) {
@@ -183,7 +225,7 @@ void main() {
   }
   p.z *= min(u_sparkExtent.x, u_sparkExtent.y) * u_motion;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-  gl_PointSize = clamp(size * u_sparkSize, 1.0, 6.0);
+  gl_PointSize = clamp(size * u_sparkSize * 2.0, 1.0, 12.0);
   float heatTint = 1.0 - smoothstep(0.85, 2.8, u_age);
   vec3 ember = mix(u_accent, vec3(1.0, 0.52, 0.23), 0.46);
   v_color = mix(ember, vec3(1.0, 0.94, 0.78), heatTint * (0.55 + seed * 0.45));
@@ -199,6 +241,18 @@ void main() {
   float alpha = v_alpha * (1.0 - smoothstep(0.25, 1.0, dot(p, p)));
   if (alpha < 0.008) discard;
   gl_FragColor = vec4(v_color, alpha);
+}
+`;
+
+const SPARK_FRAGMENT = /* glsl */ `
+varying vec3 v_color;
+varying float v_alpha;
+void main() {
+  vec2 p = gl_PointCoord * 2.0 - 1.0;
+  float r2 = dot(p, p);
+  float core = exp(-17.0 * r2);
+  float glow = 0.30 * exp(-3.8 * r2);
+  gl_FragColor = vec4(v_color + 0.72 * core, (core + glow) * v_alpha);
 }
 `;
 
@@ -233,6 +287,8 @@ class PhotoFirework {
       u_size: { value: 2 },
       u_sparkSize: { value: 3 },
       u_sparkExtent: { value: new THREE.Vector2() },
+      u_slot: { value: new THREE.Vector2() },
+      u_hue: { value: 0 },
       u_motion: { value: 1 },
       u_detail: { value: 0 },
       u_accent: { value: new THREE.Color() },
@@ -240,7 +296,7 @@ class PhotoFirework {
     const pointMaterial = (vertexShader) => new THREE.ShaderMaterial({
       uniforms: this.uniforms,
       vertexShader,
-      fragmentShader: POINT_FRAGMENT,
+      fragmentShader: vertexShader === SPARK_VERTEX ? SPARK_FRAGMENT : POINT_FRAGMENT,
       transparent: true,
       depthTest: false,
       depthWrite: false,
@@ -248,12 +304,14 @@ class PhotoFirework {
     this.photo = new THREE.Points(new THREE.BufferGeometry(), pointMaterial(PHOTO_VERTEX));
     this.sparks = new THREE.Points(new THREE.BufferGeometry(), pointMaterial(SPARK_VERTEX));
     this.sparks.material.blending = THREE.AdditiveBlending;
-    const sparks = new Float32Array(SPARK_RAYS * SPARK_TAIL * 3);
-    for (let ray = 0; ray < SPARK_RAYS; ray++) {
+    const rays = SPARK_RAYS + SIDE_COUNT * SIDE_RAYS;
+    const sparks = new Float32Array(rays * SPARK_TAIL * 3);
+    for (let ray = 0; ray < rays; ray++) {
       for (let tail = 0; tail < SPARK_TAIL; tail++) {
         const offset = (ray * SPARK_TAIL + tail) * 3;
         sparks[offset] = ray;
         sparks[offset + 1] = tail / SPARK_TAIL;
+        if (ray >= SPARK_RAYS) sparks[offset + 2] = 1 + Math.floor((ray - SPARK_RAYS) / SIDE_RAYS);
       }
     }
     this.sparks.geometry.setAttribute('position', new THREE.BufferAttribute(sparks, 3));
@@ -306,6 +364,8 @@ class PhotoFirework {
 
   start(cloud, reducedMotion) {
     this.uniforms.u_motion.value = reducedMotion ? 0 : 1;
+    this.uniforms.u_hue.value = Math.random() * Math.PI * 2;
+    this.sparks.geometry.setDrawRange(0, reducedMotion ? SPARK_RAYS * SPARK_TAIL : Infinity);
     this.photo.geometry.setAttribute('position', new THREE.BufferAttribute(cloud.positions, 3));
     this.photo.geometry.setAttribute('aColor', new THREE.BufferAttribute(cloud.colors, 3));
     this.photo.geometry.setAttribute('aOpacity', new THREE.BufferAttribute(cloud.opacity, 1));
@@ -339,6 +399,10 @@ class PhotoFirework {
     const sparkHalfHeight = compact && slots > 1 ? height / (2 * slots) : height * 0.43;
     this.stage.position.set((box.x - width * 0.5) * units, (height * 0.5 - box.y) * units, 0);
     this.uniforms.u_extent.value.set(box.width * units, box.height * units);
+    this.uniforms.u_slot.value.set(
+      Math.min(box.x, width - box.x, sparkHalfWidth) * units * 2,
+      Math.min(box.y, height - box.y, compact ? height / (2 * slots) : height / 2) * units * 2
+    );
     this.uniforms.u_sparkExtent.value.set(
       Math.min(box.x, width - box.x, sparkHalfWidth) * 0.94 * units,
       Math.min(Math.min(box.y, height - box.y) * 0.94, sparkHalfHeight) * units
@@ -365,10 +429,10 @@ class PhotoFirework {
 }
 
 export class PhotoFireworks {
-  constructor(onChange = () => {}, decode = loadPhoto, playWithoutPhotos = complete => complete(), onSound = null) {
+  constructor(onChange = () => {}, decode = loadPhoto, playFinale = complete => complete(), onSound = null) {
     this.onChange = onChange;
     this.decode = decode;
-    this.playWithoutPhotos = playWithoutPhotos;
+    this.playFinale = playFinale;
     this.onSound = onSound;
     this.run = null;
     this.slots = [];
@@ -388,7 +452,11 @@ export class PhotoFireworks {
     return Boolean(this.run?.photos.length);
   }
 
-  start(photos, reducedMotion = false, mobile = false) {
+  get showingPhotos() {
+    return this.hasPhotos && !this.run.finaleStarted;
+  }
+
+  start(photos, reducedMotion = false, mobile = false, { skipEmptyFinale = false } = {}) {
     if (this.playing) return false;
     const groupSizes = mobile ? [] : null;
     if (groupSizes) {
@@ -413,7 +481,8 @@ export class PhotoFireworks {
       group: null,
       loading: false,
       launchDelay: 0,
-      plainStarted: false,
+      finaleStarted: false,
+      skipEmptyFinale: Boolean(skipEmptyFinale),
     };
     this.run = run;
     this.onChange(true);
@@ -498,22 +567,24 @@ export class PhotoFireworks {
     }
     run.loading = false;
     if (this.run === run && !run.pending.length && !run.group && !this.scene.visible) {
-      this.stop(run.shown > 0 ? 'completed' : 'failed');
+      this._finishPhotos(run);
     }
+  }
+
+  _finishPhotos(run) {
+    if (run.photos.length && !run.shown) return this.stop('failed');
+    if (this.hasPhotos) return this.stop(run.shown > 0 ? 'completed' : 'failed');
+    if (run.skipEmptyFinale) return this.stop('completed');
+    run.finaleStarted = true;
+    this.playFinale(() => {
+      if (this.run === run) this.stop('completed');
+    });
   }
 
   update(dt, ready, width, height, accent = '#ffcf87') {
     const run = this.run;
-    if (!run || !ready) return;
-    if (!this.hasPhotos) {
-      if (!run.plainStarted) {
-        run.plainStarted = true;
-        this.playWithoutPhotos(() => {
-          if (this.run === run) this.stop('completed');
-        });
-      }
-      return;
-    }
+    if (!run || !ready || run.finaleStarted) return;
+    if (!this.hasPhotos) return this._finishPhotos(run);
 
     const mobile = Boolean(run.groupSizes);
     if (mobile && !run.group && !run.loading && run.pending.length) {
@@ -564,7 +635,7 @@ export class PhotoFireworks {
     }
     if (!run.loading && !run.pending.length && (mobile || count > 1 || !visible)) {
       if (run.index < run.photos.length) this._loadNext(run);
-      else if (!visible && !run.group) this.stop(run.shown > 0 ? 'completed' : 'failed');
+      else if (!visible && !run.group) this._finishPhotos(run);
     }
   }
 

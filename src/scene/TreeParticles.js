@@ -42,7 +42,7 @@ const smooth = (x) => {
 };
 
 export function sanitizeAgeText(age) {
-  return String(age ?? '').replace(/\D+/g, '').slice(0, 3);
+  return String(age ?? '').replace(/\D+/g, '').slice(0, 4);
 }
 
 function createDigitTexture() {
@@ -112,31 +112,46 @@ export function ribbonWidth(t) {
   return Math.min(wave * Math.sqrt(rem), (0.72 * (HEIGHT - BOTTOM) / 0.90) * rem);
 }
 
-function buildAgeSegments(ageText) {
+export const HG_BASE_Y = 0.18;
+export const HG_TOP_Y = 9.51;
+export const HG_WAIST_Y = 4.84;
+export const HG_HALF_H = 4.57;
+
+export function hourglassRadius(y) {
+  const dy = clamp(Math.abs(y - HG_WAIST_Y) / HG_HALF_H, 0, 1);
+  const s = dy * dy * (3 - 2 * dy);
+  const bulge = Math.sin(dy * Math.PI) * 0.60;
+  return 0.43 + 2.96 * s + bulge;
+}
+
+function buildAgeSegments(ageText, opts = {}) {
+  const {
+    baseY = 1.66,
+    zCenter = 2.05,
+    digitH = 1.88,
+    digitW = 0.98,
+    gap = 0.24,
+  } = opts;
   const digits = Array.from(ageText).filter((ch) => AGE_GLYPHS[ch]);
-  if (!digits.length) return { segments: [], totalLen: 0, centers: [{ x: 0, topY: 8.10 }] };
+  if (!digits.length) return { segments: [], totalLen: 0, centers: [{ x: 0, topY: baseY + digitH * 0.6, z: zCenter }], zCenter };
 
   const count = digits.length;
-  const digitH = count === 1 ? 2.16 : count === 2 ? 2.08 : 1.78;
-  const digitW = count === 1 ? 1.24 : count === 2 ? 1.12 : 0.84;
-  const gap = count === 2 ? 0.30 : 0.20;
   const totalW = count * digitW + (count - 1) * gap;
-  const baseY = 7.12;
 
   const segments = [];
   const centers = [];
   let totalLen = 0;
   digits.forEach((ch, idx) => {
     const cx = -totalW / 2 + digitW / 2 + idx * (digitW + gap);
-    centers.push({ x: -cx, topY: baseY + digitH * 0.52 });
+    centers.push({ x: cx, topY: baseY + digitH * 0.56, z: zCenter });
     for (const stroke of AGE_GLYPHS[ch]) {
       for (let i = 0; i < stroke.length - 1; i++) {
         const [x0, y0] = stroke[i];
         const [x1, y1] = stroke[i + 1];
-        // 相机默认从 -Z 看向 +Z，-X 对应屏幕右侧，确保年龄数字从左到右正序阅读
-        const wx0 = -(cx + x0 * digitW);
+        // 标准左到右本地坐标：顶点着色器按相机水平基向量实时朝向屏幕前方
+        const wx0 = cx + x0 * digitW;
         const wy0 = baseY + y0 * digitH;
-        const wx1 = -(cx + x1 * digitW);
+        const wx1 = cx + x1 * digitW;
         const wy1 = baseY + y1 * digitH;
         const len = Math.hypot(wx1 - wx0, wy1 - wy0);
         if (len > 1e-4) {
@@ -146,7 +161,7 @@ function buildAgeSegments(ageText) {
       }
     }
   });
-  return { segments, totalLen, centers };
+  return { segments, totalLen, centers, zCenter };
 }
 
 const VERTEX_SHADER = /* glsl */ `
@@ -213,64 +228,95 @@ void main() {
   }
   vec3 pTree = position;
 
-  // 1. 蛋糕体与底座旋转动态（Y-up）
+  // 1. 花树与星盘底座旋转动态（Y-up）
   if (kind == 5 || kind == 12) {
     pTree.y = mod(position.y - u_time * aSpeed + 38.0, 29.0) - 4.0;
     pTree.x += sin(u_time * 0.39 + aPhase) * 0.85;
     pTree.z += cos(u_time * 0.28 + aPhase * 0.81) * 0.48;
-  } else if (kind == 1 || kind == 2 || kind == 3 || kind == 7 || kind == 8 || kind == 10 || kind == 11 || kind == 15 || kind == 16 || kind == 17 || kind == 18 || kind == 19) {
-    float spin = u_time * ((pTree.y < 0.35) ? 0.012 : 0.028);
+  } else if (kind == 15) {
+    // 2026/2027 年份始终沿 Y 轴正对相机屏幕前方，旋转任意视角都不会反字
+    vec3 camRight = vec3(modelViewMatrix[0][0], 0.0, modelViewMatrix[2][0]);
+    float rLen = length(camRight);
+    camRight = rLen > 1e-4 ? camRight / rLen : vec3(-1.0, 0.0, 0.0);
+    vec3 camFront = vec3(modelViewMatrix[0][2], 0.0, modelViewMatrix[2][2]);
+    float fLen = length(camFront);
+    camFront = fLen > 1e-4 ? camFront / fLen : vec3(0.0, 0.0, -1.0);
+    pTree = vec3(0.0, position.y, 0.0) + camRight * position.x + camFront * position.z;
+  } else if (kind == 1 || kind == 2 || kind == 3 || kind == 7 || kind == 8 || kind == 10 || kind == 11 || kind == 16 || kind == 17 || kind == 18 || kind == 19) {
+    float spin = u_time * ((pTree.y < 0.35) ? 0.016 : 0.022);
     pTree.xz = rot2(pTree.xz, spin);
     if (kind == 16) {
-      float flameH = clamp((position.y - 8.20) / 0.90, 0.0, 1.0);
-      float bend = flameH * flameH;
-      pTree.x += (sin(u_time * 6.5 + flameH * 3.0) * 0.042 + sin(u_time * 13.7 + aPhase) * 0.013) * bend;
-      pTree.z += (cos(u_time * 5.2 + flameH * 2.5) * 0.032 + cos(u_time * 11.3 + aPhase) * 0.011) * bend;
-      pTree.y += sin(u_time * 9.8 + aPhase * 1.4) * 0.026 * flameH;
+      // 沙漏腰部向下倾泻的璀璨金沙细流
+      float fall = fract(u_time * 0.56 + aPhase * 0.159);
+      pTree.y = mix(5.44, 2.80, fall);
+      float waistDist = abs(pTree.y - 4.84) / 2.75;
+      float pinch = 0.22 + 0.78 * smoothstep(0.0, 0.22, waistDist);
+      float splash = 1.0 + 1.55 * pow(max(0.0, (fall - 0.86) / 0.14), 2.0);
+      pTree.xz *= pinch * splash;
+      pTree.x += sin(u_time * 4.5 + aPhase * 3.0) * 0.018;
+      pTree.z += cos(u_time * 3.9 + aPhase * 2.4) * 0.018;
+    } else if (kind == 1 || kind == 2) {
+      float breeze = 0.022 * clamp((pTree.y - 3.2) / 5.5, 0.0, 1.0);
+      pTree.xz += breeze * vec2(sin(u_time * 1.1 + aPhase), cos(u_time * 0.95 + aPhase));
     } else if (kind != 17) {
-      float taper = clamp((9.20 - pTree.y) / 2.8, 0.0, 1.0);
-      pTree.xz += 0.007 * taper * vec2(sin(u_time * 1.2 + aPhase), cos(u_time * 1.1 + aPhase));
+      float taper = clamp((9.51 - pTree.y) / 2.9, 0.0, 1.0);
+      pTree.xz += 0.005 * taper * vec2(sin(u_time * 1.2 + aPhase), cos(u_time * 1.1 + aPhase));
     }
   } else if (kind == 0 || kind == 13 || kind == 14) {
-    pTree.xz = rot2(pTree.xz, u_time * 0.008);
+    pTree.xz = rot2(pTree.xz, u_time * 0.010);
     if (kind == 14) {
       pTree.y += 0.13 * sin(u_time * aSpeed + aPhase);
       pTree.xz += 0.18 * vec2(sin(u_time * 0.19 + aPhase), cos(u_time * 0.17 + aPhase));
     }
   }
 
-  // 2. 开场自底向上螺旋生长动画
+  // 2. 开场星盘绽放与花树自底向上生长动画
   float introFade = 1.0;
   float introLead = 0.0;
   float introScale = 1.0;
 
   if (u_intro < 0.999) {
+    if (u_intro <= 0.001 && kind != 4) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      gl_PointSize = 0.0;
+      return;
+    }
     if (kind == 4 || kind == 5 || kind == 12) {
       introFade = smoothstep(0.0, 0.22, u_intro);
     } else if (kind == 0 || kind == 6 || kind == 7 || kind == 13 || kind == 14 || kind == 17) {
-      float floorP = smoothstep(0.0, 0.38, u_intro);
+      float floorP = smoothstep(0.0, 0.42, u_intro);
       if (floorP <= 0.001) {
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         gl_PointSize = 0.0;
         return;
       }
-      pTree.xz = rot2(pTree.xz * mix(0.06, 1.0, floorP), (1.0 - floorP) * 2.1);
+      pTree.xz = rot2(pTree.xz * mix(0.76, 1.0, floorP), (1.0 - floorP) * 1.1);
       introFade = floorP;
-      introScale = mix(0.45, 1.0, floorP);
+      introScale = mix(0.65, 1.0, floorP);
     } else {
-      float h = clamp((position.y - 0.35) / 8.8, 0.0, 1.0);
-      float front = smoothstep(0.14, 0.78, u_intro);
-      float appear = smoothstep(h - 0.07, h + 0.06, front * 1.07);
+      float h = clamp((position.y - 0.18) / 9.33, 0.0, 1.0);
+      float front = smoothstep(0.0, 0.72, u_intro);
+      float appear = smoothstep(h - 0.24, h + 0.04, front * 1.24) * smoothstep(0.0, 0.08, u_intro);
       if (appear <= 0.001) {
         gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
         gl_PointSize = 0.0;
         return;
       }
-      pTree.xz = rot2(pTree.xz * mix(1.42, 1.0, appear), (1.0 - appear) * 1.9);
-      pTree.y -= (1.0 - appear) * 0.35;
-      introFade = appear;
-      introScale = mix(0.35, 1.0, appear);
-      introLead = sin(appear * 3.14159265) * 1.35 * (1.0 - smoothstep(0.76, 0.92, u_intro));
+      float e = smoothstep(0.0, 1.0, appear);
+      if (kind == 15) {
+        pTree.y -= (1.0 - e) * 0.45;
+        introFade = e;
+        introScale = mix(0.55, 1.0, e);
+        introLead = sin(e * 3.14159265) * 1.35;
+      } else {
+        float swirlAngle = (1.0 - e) * (1.8 + h * 2.2);
+        float rFunnel = mix(0.72 + 0.28 * (1.0 - h), 1.0, pow(e, 0.72));
+        pTree.xz = rot2(pTree.xz * rFunnel, swirlAngle);
+        pTree.y = mix(0.16 + h * 1.25, pTree.y, pow(e, 0.68));
+        introFade = appear;
+        introScale = mix(0.52, 1.0, e);
+        introLead = pow(sin(appear * 3.14159265), 1.35) * 1.45 * (1.0 - smoothstep(0.74, 0.96, u_intro));
+      }
     }
   }
 
@@ -309,16 +355,18 @@ void main() {
     morph = smoothstep(0.0, 1.0, u_scatter);
     if (kind != 4 && kind != 5 && kind != 12) {
       float scatterHash = fract(aPhase * 13.719 + float(kind) * 0.173);
-      if (scatterHash > 0.72) {
-        float keepFade = 1.0 - smoothstep(0.08, 0.55, morph);
+      if (scatterHash > 0.36) {
+        float keepFade = 1.0 - smoothstep(0.02, 0.26, morph);
         if (keepFade <= 0.001) {
           gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
           gl_PointSize = 0.0;
           return;
         }
         introFade *= keepFade;
-        introScale *= mix(0.3, 1.0, keepFade);
+        introScale *= mix(0.25, 1.0, keepFade);
       }
+      introFade *= mix(1.0, 0.54, morph);
+      introScale *= mix(1.0, 0.82, morph);
     }
     vec3 pScatter = aScatterPos;
     if (kind != 4 && kind != 5 && kind != 12) {
@@ -370,13 +418,14 @@ void main() {
   if (kind == 6) sz *= 1.0 + 0.11 * sin(u_time * 3.4 + aPhase);
   else if (kind == 0) sz *= 1.22;
   else if (kind == 13) sz *= 1.12;
-  else if (kind == 1) sz *= 1.10;
+  else if (kind == 1) sz *= 0.82;
+  else if (kind == 2) sz *= 0.85;
   else if (kind == 5) sz *= 1.25;
   else if (kind == 15) sz *= 1.15;
-  else if (kind == 16) sz *= 1.05 + 0.14 * sin(u_time * 10.0 + aPhase);
+  else if (kind == 16) sz *= 1.00 + 0.12 * sin(u_time * 10.0 + aPhase);
   else if (kind == 17) sz *= 1.08;
-  else if (kind == 18) sz *= 1.12;
-  else if (kind == 19) sz *= 1.18;
+  else if (kind == 18) sz *= 0.86;
+  else if (kind == 19) sz *= 0.88;
 
   if (v_rippleBoost > 0.01) sz *= 1.0 + min(0.55, v_rippleBoost * 0.30);
 
@@ -390,42 +439,39 @@ void main() {
 
   vec3 col;
   if (kind == 15) {
-    col = mix(u_ageColor, vec3(3.8, 2.2, 2.5), aColorSpec.z * 0.35) * aColorSpec.y * introFade;
+    // 沙漏上下双年份数字（上腔 2026 清冷星银 / 下腔 2027 璀璨流金）
+    if (aColorSpec.x < 3.0) {
+      col = mix(u_palette[2], vec3(3.4, 3.55, 3.9), 0.45) * aColorSpec.y * introFade * 1.14;
+    } else {
+      vec3 rimGlow = mix(u_palette[4], vec3(3.2, 2.6, 1.4), 0.45);
+      col = mix(u_ageColor * 0.85, rimGlow, aColorSpec.z * 0.35) * aColorSpec.y * introFade * 1.14;
+    }
   } else if (kind == 16) {
+    // 沙漏倾泻金沙流光
     float fh = clamp(aColorSpec.x, 0.0, 1.0);
     float coreness = clamp(aColorSpec.z, 0.0, 1.0);
-    vec3 baseBlue = vec3(0.42, 0.60, 1.35);
-    vec3 midGold = vec3(4.20, 2.85, 0.52);
-    vec3 outerOrange = vec3(4.40, 1.15, 0.14);
-    vec3 tipRed = vec3(3.60, 0.55, 0.06);
-    vec3 shellCol = mix(outerOrange, tipRed, smoothstep(0.45, 0.95, fh));
-    vec3 flameCol = mix(shellCol, midGold, coreness * smoothstep(0.08, 0.28, fh) * (1.0 - smoothstep(0.50, 0.85, fh)));
-    flameCol = mix(baseBlue, flameCol, smoothstep(0.0, 0.22, fh));
-    col = flameCol * aColorSpec.y * introFade;
+    vec3 goldSand = vec3(4.2, 3.3, 1.25);
+    vec3 ivorySand = vec3(4.6, 4.2, 3.0);
+    vec3 sandCol = mix(goldSand, ivorySand, coreness * 0.52 + fh * 0.18);
+    col = sandCol * aColorSpec.y * introFade;
   } else if (kind == 17) {
-    vec3 platterBase = vec3(0.32, 0.30, 0.40);
-    vec3 platterLace = mix(u_palette[0] * 0.45 + vec3(0.85, 0.82, 0.94), vec3(2.2, 2.1, 2.4), aColorSpec.z);
-    col = mix(platterBase, platterLace, aColorSpec.z) * aColorSpec.y * introFade;
+    // 底座星河涟漪光环（深空曜石底 + 香槟金刻线与星环）
+    vec3 astrolabeBase = vec3(0.16, 0.22, 0.26);
+    vec3 astrolabeGold = mix(vec3(2.95, 2.32, 1.12), u_palette[0] * 0.72 + vec3(1.15, 1.05, 1.10), 0.30);
+    col = mix(astrolabeBase, astrolabeGold, aColorSpec.z) * aColorSpec.y * introFade;
   } else if (kind == 18) {
-    int fRole = int(clamp(floor(aColorSpec.x + 0.5), 0.0, 5.0));
-    vec3 fruitCol = vec3(3.05, 0.42, 0.58); // 0: 红草莓/樱桃
-    if (fRole == 1) fruitCol = vec3(0.68, 2.55, 0.95); // 1: 猕猴桃绿/草莓叶
-    else if (fRole == 2) fruitCol = vec3(0.62, 0.85, 2.95); // 2: 蓝莓靛蓝
-    else if (fRole == 3) fruitCol = vec3(3.45, 1.92, 0.35); // 3: 鲜切芒果/香橙金
-    else if (fRole == 4) fruitCol = vec3(2.95, 3.15, 1.85); // 4: 猕猴桃果心浅黄
-    else if (fRole == 5) fruitCol = vec3(2.45, 1.75, 0.65); // 5: 樱桃果梗/果籽金
-    col = mix(fruitCol, vec3(3.6, 3.5, 3.4), aColorSpec.z * 0.28) * aColorSpec.y * introFade;
+    // 下腔金色沙丘颗粒（与主题色轻微融合）
+    vec3 duneBase = mix(vec3(3.15, 2.38, 0.96), vec3(3.85, 3.35, 2.15), aColorSpec.z);
+    vec3 duneCol = mix(duneBase, u_palette[0] * 1.18, 0.22);
+    col = duneCol * aColorSpec.y * introFade * 1.15;
   } else if (kind == 19) {
-    int fIdx = int(clamp(floor(aColorSpec.x + 0.5), 0.0, 4.0));
-    vec3 figCol = vec3(2.45, 1.48, 0.68); // 0: 焦糖蜂蜜泰迪熊棕
-    if (fIdx == 1) figCol = vec3(3.15, 3.00, 3.12); // 1: 奶油雪兔白
-    else if (fIdx == 2) figCol = vec3(3.25, 1.35, 2.05); // 2: 樱花粉（内耳/蝴蝶结/腮红/马卡龙）
-    else if (fIdx == 3) figCol = vec3(1.55, 2.75, 2.05); // 3: 薄荷马卡龙绿
-    else if (fIdx == 4) figCol = vec3(3.25, 2.55, 1.05); // 4: 奶黄马卡龙/小皇冠
-    col = mix(figCol, vec3(3.6, 3.4, 3.5), aColorSpec.z * 0.22) * aColorSpec.y * introFade;
+    // 沙漏上下雕花金属端盖与晶莹镶边
+    vec3 capBase = mix(u_palette[0], vec3(3.45, 2.85, 1.65), 0.52);
+    vec3 capRim = mix(u_palette[4], vec3(3.9, 3.65, 2.95), 0.45);
+    col = mix(capBase, capRim, aColorSpec.z * 0.58) * aColorSpec.y * introFade * 1.18;
   } else if (kind == 11) {
     vec3 tierCol = resolveRoleColor(aColorSpec.x, 0.0);
-    vec3 pearlCol = mix(vec3(2.95, 2.78, 2.88), tierCol * 1.15, 0.32);
+    vec3 pearlCol = mix(vec3(3.15, 2.85, 2.95), tierCol * 1.15, 0.35);
     col = pearlCol * aColorSpec.y * introFade;
   } else {
     col = resolveRoleColor(aColorSpec.x, aColorSpec.z) * aColorSpec.y * introFade;
@@ -450,11 +496,15 @@ void main() {
     col = mix(col, atmoTint, depthNorm * 0.22) * depthAtten;
   }
 
-  // 外盘星尘柔和渐暗
-  if (kind == 0 || kind == 13 || kind == 14 || kind == 7 || (kind == 10 && position.y < 0.35)) {
-    float outer = smoothstep(6.2, 13.5, length(position.xz));
+  // 保留漏斗脚下内圈光纹，由内而外亮度逐层递减（参考 003-圣诞树）
+  if (kind == 0 || kind == 13 || kind == 14 || kind == 7 || kind == 17 || (kind == 10 && position.y < 0.35)) {
+    float dist = length(position.xz);
+    float radialTier = mix(1.24, 0.24, smoothstep(3.4, 14.8, dist));
+    float rippleBand = 0.86 + 0.14 * cos(dist * 2.15);
+    float outer = smoothstep(6.5, 13.0, dist);
     float foreground = smoothstep(0.35, 1.0, -clip.y / max(clip.w, 0.1));
-    col *= 1.0 - outer * (0.36 + 0.14 * foreground) * (1.0 - morph);
+    float fgDim = 1.0 - outer * (0.28 + 0.18 * foreground);
+    col *= mix(radialTier * rippleBand * fgDim, 1.0, morph);
   }
   float digitLight = digitAmount * (1.0 - morph);
   if (digitLight > 0.0) {
@@ -500,19 +550,19 @@ void main() {
 
   // 高占比圆点粒子的快速合并路径
   if (v_kind <= 3 || v_kind == 8 || v_kind == 13 || v_kind == 14 || v_kind == 15 || v_kind == 17 || v_kind == 18 || v_kind == 19) {
-    float expK = (v_kind == 2 || v_kind == 15 || v_kind == 18 || v_kind == 19) ? 15.0 : ((v_kind == 0) ? 15.0 : 13.0);
-    float haloK = (v_kind == 15) ? 0.055 : ((v_kind == 8) ? 0.045 : ((v_kind == 1) ? 0.032 : 0.018));
+    float expK = (v_kind == 2 || v_kind == 15 || v_kind == 18 || v_kind == 19) ? 19.5 : ((v_kind == 0 || v_kind == 1 || v_kind == 3) ? 17.5 : 13.0);
+    float haloK = (v_kind == 15) ? 0.068 : ((v_kind == 8) ? 0.045 : ((v_kind == 1 || v_kind == 19) ? 0.044 : 0.022));
     glow = 0.92 * exp(-rr * expK) + haloK * exp(-rr * 2.8);
-    if (v_kind == 1) gain = 0.36;
-    else if (v_kind == 2) gain = 0.44;
-    else if (v_kind == 3) gain = 0.38;
+    if (v_kind == 1) gain = 0.50;
+    else if (v_kind == 2) gain = 0.62;
+    else if (v_kind == 3) gain = 0.54;
     else if (v_kind == 8) gain = 0.33;
     else if (v_kind == 13) gain = 0.62;
     else if (v_kind == 14) gain = 0.68;
-    else if (v_kind == 15) gain = 0.48;
+    else if (v_kind == 15) gain = 0.64;
     else if (v_kind == 17) gain = 0.45;
-    else if (v_kind == 18) gain = 0.62;
-    else if (v_kind == 19) gain = 0.66;
+    else if (v_kind == 18) gain = 0.82;
+    else if (v_kind == 19) gain = 0.88;
   } else if (v_kind == 4) {
     glow = 0.90 * exp(-rr * 12.0) + 0.018 * exp(-rr * 3.0);
     pulse = 0.70 + 0.30 * pow(0.5 + 0.5 * sin(u_time * 2.3 + v_phase * 6.8), 3.0);
@@ -547,7 +597,7 @@ void main() {
   } else if (v_kind == 16) {
     glow = 0.88 * exp(-rr * 9.5) + 0.08 * exp(-rr * 2.8);
     pulse = 0.84 + 0.16 * sin(u_time * 11.0 + v_phase * 5.1);
-    gain = 0.68;
+    gain = 0.88;
   } else {
     glow = 0.95 * exp(-rr * 7.0) + 0.025 * exp(-rr * 2.0);
     pulse = 0.95 + 0.05 * sin(u_time * 1.3 + v_phase);
@@ -652,6 +702,7 @@ void main() {
     fragColor = vec4(0.0);
     return;
   }
+  discard;
 
   float r = length(p);
   float ang = atan(p.y, p.x);
@@ -674,7 +725,9 @@ void main() {
   glow += (u_starCore * 0.12 + u_starBody * 0.18) * flare;
   glow *= edgeFade * v_morph;
   float flicker = mix(0.88 + 0.12 * sin(u_time * 9.3), 0.96 + 0.04 * sin(u_time * 1.7), v_morph);
-  fragColor = vec4((body + glow) * flicker * v_flash, 1.0);
+  float scatterDim = 1.0 - smoothstep(0.04, 0.36, v_morph);
+  if (scatterDim <= 0.002) discard;
+  fragColor = vec4((body + glow) * flicker * v_flash * scatterDim, 1.0);
 }
 `;
 
@@ -708,11 +761,11 @@ void main() {
     * (1.0 - smoothstep(18.5, 21.3, p.y))
     * smoothstep(3.5, 7.5, clip.w);
   float introFade = smoothstep(0.18, 0.55, u_intro);
-  v_alpha = wrapFade * introFade * (1.0 - smoothstep(12.5, 14.0, abs(p.x)));
+  v_alpha = wrapFade * introFade * (1.0 - smoothstep(12.5, 14.0, abs(p.x))) * mix(0.68, 0.28, u_scatter);
   v_rot = aPhase + u_time * aSpin;
   v_phase = aPhase;
 
-  gl_PointSize = clamp(aSize / max(clip.w, 0.1), 0.020, 0.088) * u_pixelScale;
+  gl_PointSize = clamp(aSize / max(clip.w, 0.1), 0.020, 0.082) * u_pixelScale;
 }
 `;
 
@@ -725,14 +778,16 @@ in float v_alpha;
 in float v_phase;
 out vec4 fragColor;
 
-vec3 confettiHue(float seed) {
-  float h = fract(seed * 0.6180339) * 6.0;
-  if (h < 1.0) return vec3(1.15, 0.38, 0.42);
-  if (h < 2.0) return vec3(0.32, 0.66, 1.25);
-  if (h < 3.0) return vec3(1.12, 0.92, 0.28);
-  if (h < 4.0) return vec3(0.40, 1.05, 0.72);
-  if (h < 5.0) return vec3(0.88, 0.44, 1.18);
-  return vec3(1.20, 0.58, 0.24);
+float sdSeg(vec2 p, vec2 a, vec2 b) {
+  vec2 pa = p - a;
+  vec2 ba = b - a;
+  float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-5), 0.0, 1.0);
+  return length(pa - ba * h);
+}
+
+float sdBox(vec2 p, vec2 b) {
+  vec2 d = abs(p) - b;
+  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
 }
 
 void main() {
@@ -741,20 +796,65 @@ void main() {
   float r = length(uv);
   if (r > 1.0) discard;
 
-  float c = cos(v_rot);
-  float s = sin(v_rot);
-  vec2 q = mat2(c, -s, s, c) * uv;
-
-  float wave = 0.22 * sin(q.x * 5.0 + v_phase * 2.4 + u_time * 2.2);
-  float twist = 0.065 + 0.085 * abs(cos(q.x * 3.4 + u_time * 2.6 + v_phase));
-  float dRibbon = max(abs(q.y - wave) - twist, abs(q.x) - 0.74);
-  float ribbon = 1.0 - smoothstep(-0.04, 0.06, dRibbon);
-  float halo = exp(-max(dRibbon, 0.0) * 14.0) * 0.16;
-
-  vec3 hue = mix(confettiHue(v_phase), u_tint, 0.12);
   float mask = 1.0 - smoothstep(0.88, 1.0, r);
-  float shimmer = 0.75 + 0.25 * sin(u_time * 3.2 + v_phase * 4.0);
-  fragColor = vec4(hue * (ribbon * 0.92 + halo) * shimmer * mask * v_alpha, 1.0);
+  float shimmer = 0.84 + 0.16 * sin(u_time * 2.6 + v_phase * 4.0);
+  bool isLantern = fract(v_phase * 1.73) >= 0.48;
+
+  if (isLantern) {
+    // Festive red-gold Chinese palace lantern hanging upright with gentle pendulum sway.
+    float sway = 0.20 * sin(u_time * 1.15 + v_phase * 2.4);
+    float cs = cos(sway);
+    float sn = sin(sway);
+    vec2 q = mat2(cs, -sn, sn, cs) * vec2(uv.x, -uv.y);
+    float aa = max(0.025, 0.75 * length(dFdx(q)));
+
+    vec2 bp = q - vec2(0.0, 0.08);
+    float dBody = length(vec2(bp.x / 0.42, bp.y / 0.34)) - 1.0;
+    dBody *= 0.34;
+    float dTopCap = sdBox(q - vec2(0.0, 0.42), vec2(0.18, 0.045));
+    float dBotCap = sdBox(q - vec2(0.0, -0.26), vec2(0.16, 0.04));
+    float dCord = sdSeg(q, vec2(0.0, 0.46), vec2(0.0, 0.72)) - 0.022;
+    float dTassel = sdSeg(q, vec2(0.0, -0.30), vec2(sin(u_time * 1.8 + v_phase) * 0.06, -0.68)) - 0.024;
+    float dTasselL = sdSeg(q, vec2(0.0, -0.36), vec2(-0.08 + sin(u_time * 1.8 + v_phase) * 0.04, -0.60)) - 0.015;
+    float dTasselR = sdSeg(q, vec2(0.0, -0.36), vec2(0.08 + sin(u_time * 1.8 + v_phase) * 0.04, -0.60)) - 0.015;
+
+    float bodyMask = 1.0 - smoothstep(-aa, aa, dBody);
+    float rib = 0.80 + 0.20 * cos(bp.x * 16.5);
+    float innerGlow = exp(-dot(bp * vec2(2.2, 2.6), bp * vec2(2.2, 2.6)));
+    vec3 bodyCol = mix(vec3(1.12, 0.22, 0.16), vec3(1.28, 0.74, 0.24), innerGlow * 0.82) * rib;
+
+    float goldD = min(min(dTopCap, dBotCap), min(dCord, min(dTassel, min(dTasselL, dTasselR))));
+    float goldMask = 1.0 - smoothstep(-aa, aa, goldD);
+    vec3 goldCol = vec3(1.20, 0.88, 0.34);
+
+    float dAll = min(dBody, goldD);
+    float halo = exp(-max(dAll, 0.0) * 14.0) * 0.08;
+    vec3 col = bodyCol * bodyMask + goldCol * goldMask + vec3(1.15, 0.45, 0.20) * halo;
+    fragColor = vec4(col * shimmer * mask * v_alpha, 1.0);
+  } else {
+    // Crisp engraved gold-foil diamond medallion with inner 4-point star emblem.
+    float cs = cos(v_rot);
+    float sn = sin(v_rot);
+    vec2 q = mat2(cs, -sn, sn, cs) * uv;
+    float aa = max(0.025, 0.75 * length(dFdx(q)));
+
+    float dDia = (abs(q.x) + abs(q.y)) * 0.70710678 - 0.50;
+    float outerBorder = 1.0 - smoothstep(-aa, aa, abs(dDia + 0.02) - 0.038);
+    float innerBorder = 1.0 - smoothstep(-aa, aa, abs(dDia + 0.13) - 0.020);
+    float plate = (1.0 - smoothstep(-aa, aa, dDia)) * 0.28;
+
+    float starX = abs(q.x) + pow(abs(q.y), 0.75) * 0.85 - 0.28;
+    float starY = abs(q.y) + pow(abs(q.x), 0.75) * 0.85 - 0.28;
+    float dStar = min(starX, starY) * 0.65;
+    float starMask = 1.0 - smoothstep(-aa, aa, dStar);
+
+    float shape = max(max(outerBorder, innerBorder), max(starMask, plate));
+    float halo = exp(-max(dDia, 0.0) * 15.0) * 0.08;
+    float glint = 0.82 + 0.28 * pow(max(0.0, sin(dot(uv, vec2(0.8, -0.6)) * 3.0 + u_time * 2.2 + v_phase)), 4.0);
+    vec3 goldCol = mix(vec3(1.18, 0.88, 0.36), u_tint, 0.10);
+    vec3 col = goldCol * (shape * glint + halo);
+    fragColor = vec4(col * shimmer * mask * v_alpha, 1.0);
+  }
 }
 `;
 
@@ -801,12 +901,12 @@ void main() {
 
   float depthFade = 1.0 - smoothstep(26.0, 44.0, clip.w);
   v_color = aColor;
-  v_alpha = reveal * depthFade;
+  v_alpha = reveal * depthFade * 0.42;
   v_phase = aPhase;
   v_shape = int(aShape + 0.5);
 
   float sz = aSize * u_pixelScale * reveal / max(clip.w, 0.1);
-  gl_PointSize = clamp(sz, 3.0, 58.0);
+  gl_PointSize = clamp(sz, 3.0, 30.0);
 }
 `;
 
@@ -837,33 +937,33 @@ void main() {
   vec3 col = v_color;
 
   if (v_shape == 0) {
-    // 1. 漂浮气球 + 绳结 + 波浪飘绳
-    float bx = q.x / (0.44 * (0.88 + 0.24 * q.y));
-    float by = (q.y - 0.24) / 0.56;
-    float dBall = length(vec2(bx, by)) - 1.0;
-    float dKnot = max(abs(q.x) - 0.10 * max(0.0, 1.0 - (q.y + 0.40) * 5.0), abs(q.y + 0.35) - 0.07);
-    float strWave = 0.055 * sin(q.y * 13.0 + v_phase + u_time * 2.2);
-    float dStr = max(abs(q.x - strWave) - 0.022, max(-0.92 - q.y, q.y + 0.36));
+    // 1. 暖光孔明灯 / 新年花灯 + 金色流苏
+    float bx = q.x / (0.48 * (0.90 + 0.18 * q.y));
+    float by = (q.y - 0.18) / 0.56;
+    float dBody = max(abs(bx) - 0.92, abs(by) - 0.94);
+    float dRound = length(vec2(bx, by * 0.92)) - 1.0;
+    float dLantern = mix(dBody, dRound, 0.55);
+    float dCap = max(abs(q.x) - 0.28, abs(q.y - 0.70) - 0.06);
+    float dBot = max(abs(q.x) - 0.24, abs(q.y + 0.34) - 0.05);
+    float dTassel = max(abs(q.x) - 0.045, max(-0.88 - q.y, q.y + 0.36));
+    float bodyMask = 1.0 - smoothstep(-0.05, 0.05, min(dLantern, min(dCap, dBot)));
+    float tasselMask = (1.0 - smoothstep(-0.01, 0.03, dTassel)) * 0.85;
+    mask = max(bodyMask, tasselMask);
 
-    float bodyMask = 1.0 - smoothstep(-0.04, 0.05, min(dBall, dKnot));
-    float strMask = (1.0 - smoothstep(-0.01, 0.03, dStr)) * 0.72;
-    mask = max(bodyMask, strMask);
-
-    float spec = exp(-length(q - vec2(-0.15, 0.42)) * 6.5) * 0.85;
-    float shade = 0.72 + 0.28 * clamp(0.5 - bx * 0.4 + by * 0.4, 0.0, 1.0);
-    col = mix(vec3(0.95, 0.90, 0.82), v_color * shade + vec3(spec), step(0.5, bodyMask));
-    if (bodyMask < 0.1) col = vec3(0.98, 0.90, 0.75);
+    float coreGlow = exp(-length(q - vec2(0.0, 0.08)) * 2.8);
+    vec3 lanternCol = mix(v_color * 0.85, vec3(1.55, 0.98, 0.36), 0.52) + vec3(0.55, 0.42, 0.14) * coreGlow;
+    col = mix(vec3(1.22, 0.90, 0.36), lanternCol, step(0.5, bodyMask));
+    if (bodyMask < 0.1) col = vec3(1.25, 0.88, 0.32);
   } else if (v_shape == 1) {
-    // 2. 立体质感爱心
-    vec2 hp = q * 1.24;
-    float yy = hp.y - 0.50 * sqrt(abs(hp.x)) + 0.10;
-    float dHeart = length(vec2(hp.x * 1.05, yy * 1.18)) - 0.68;
-    mask = 1.0 - smoothstep(-0.05, 0.05, dHeart);
-    float spec = exp(-length(q - vec2(-0.18, 0.26)) * 6.0) * 0.78;
-    float rim = smoothstep(-0.22, 0.0, dHeart) * 0.30;
-    col = v_color * (0.85 + rim) + vec3(spec);
+    // 2. 五瓣星光繁花
+    float r = length(q);
+    float ang = atan(q.y, q.x);
+    float petalR = 0.46 + 0.28 * pow(0.5 + 0.5 * cos(ang * 5.0), 1.4);
+    mask = 1.0 - smoothstep(petalR - 0.06, petalR + 0.06, r);
+    float centerGlow = exp(-r * r * 14.0);
+    col = mix(v_color * (0.92 + 0.25 * (1.0 - r)), vec3(1.45, 1.18, 0.55), centerGlow);
   } else if (v_shape == 2) {
-    // 3. 金属光泽派对彩球
+    // 3. 金属光泽星河彩球
     float r = length(q) / 0.76;
     if (r > 1.08) discard;
     mask = 1.0 - smoothstep(0.92, 1.02, r);
@@ -873,7 +973,7 @@ void main() {
     float spec = pow(max(0.0, dot(nrm, normalize(vec3(-0.32, 0.42, 0.85)))), 18.0);
     col = v_color * diff + vec3(1.0, 0.96, 0.92) * spec * 0.90;
   } else {
-    // 4. 丝带生日礼盒
+    // 4. 红金新春福礼盒
     vec2 bp = q - vec2(0.0, -0.06);
     float dBox = max(abs(bp.x), abs(bp.y)) - 0.54;
     float dLid = max(abs(q.x) - 0.60, abs(q.y - 0.42) - 0.11);
@@ -886,8 +986,8 @@ void main() {
       1.0 - smoothstep(0.08, 0.13, abs(bp.x)),
       1.0 - smoothstep(0.08, 0.13, abs(bp.y))
     );
-    vec3 ribbonCol = vec3(1.15, 0.94, 0.52);
-    col = mix(v_color * (0.85 + 0.25 * q.y), ribbonCol, clamp(max(ribbon, bowMask), 0.0, 1.0));
+    vec3 ribbonCol = vec3(1.22, 0.96, 0.46);
+    col = mix(vec3(1.08, 0.24, 0.30) * (0.85 + 0.25 * q.y), ribbonCol, clamp(max(ribbon, bowMask), 0.0, 1.0));
   }
 
   float alpha = mask * v_alpha;
@@ -899,7 +999,7 @@ void main() {
 export class TreeParticles {
   constructor(initialTheme) {
     this.particleCount = 0;
-    this.ageText = '18';
+    this.ageText = '2027';
     this._lastQualityScale = 0.30;
     this._lastSizeBoost = 1.14;
     this.group = new THREE.Group();
@@ -943,9 +1043,9 @@ export class TreeParticles {
     this.points = new THREE.Points(this.geometry, this.material);
     this.points.frustumCulled = false;
 
-    // 独立烛火/许愿星网格
+    // 独立星冠五角星网格（树冠顶端）
     this.starGeometry = new THREE.BufferGeometry();
-    this.starGeometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 8.68, 0], 3));
+    this.starGeometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 8.75, 0], 3));
     this.starUniforms = {
       u_time: { value: 0 },
       u_pixelScale: { value: 500 },
@@ -980,9 +1080,9 @@ export class TreeParticles {
     }));
     this.starDepthPoints.frustumCulled = false;
 
-    // 点缀夜空的彩色飘舞彩带
+    // 点缀夜空的新年飘落元素（喜庆红金宫灯与鎏金菱牌）
     const confettiRng = new RNG(992026);
-    const confettiCount = 28;
+    const confettiCount = 22;
     const confettiPos = new Float32Array(confettiCount * 3);
     const confettiSize = new Float32Array(confettiCount);
     const confettiPhase = new Float32Array(confettiCount);
@@ -992,7 +1092,7 @@ export class TreeParticles {
       confettiPos[i * 3] = confettiRng.between(-13.5, 13.5);
       confettiPos[i * 3 + 1] = confettiRng.between(-2.0, 21.5);
       confettiPos[i * 3 + 2] = confettiRng.between(-7.0, 10.5);
-      confettiSize[i] = confettiRng.between(0.88, 1.48);
+      confettiSize[i] = confettiRng.between(0.80, 1.30);
       confettiPhase[i] = confettiRng.between(0, TAU);
       confettiSpeed[i] = confettiRng.between(0.45, 0.88);
       confettiSpin[i] = (confettiRng.rand() < 0.5 ? -1 : 1) * confettiRng.between(0.22, 0.55);
@@ -1026,9 +1126,9 @@ export class TreeParticles {
     this.bigSnowPoints = new THREE.Points(this.bigSnowGeometry, this.bigSnowMaterial);
     this.bigSnowPoints.frustumCulled = false;
 
-    // 星云散开态的生日派对装饰（气球、爱心、派对彩球、礼物盒）
+    // 星云散开态的克制外围装饰（暖光花灯、五瓣星花、柔和彩球）
     const ornRng = new RNG(5202026);
-    const ornCount = 160;
+    const ornCount = 18;
     const ornPos = new Float32Array(ornCount * 3);
     const ornShape = new Float32Array(ornCount);
     const ornColor = new Float32Array(ornCount * 3);
@@ -1044,19 +1144,19 @@ export class TreeParticles {
       [0.84, 0.56, 1.08], // 梦幻紫
     ];
     for (let i = 0; i < ornCount; i++) {
-      const r = ornRng.between(4.5, 16.5);
+      const r = ornRng.between(10.5, 18.5);
       const a = ornRng.between(0, TAU);
       const phi = ornRng.between(-0.55, 0.65);
       const horiz = Math.cos(phi) * r;
       ornPos[i * 3] = horiz * Math.cos(a);
       ornPos[i * 3 + 1] = 4.6 + Math.sin(phi) * r * 0.68 + ornRng.normal(0, 0.6);
       ornPos[i * 3 + 2] = horiz * Math.sin(a);
-      ornShape[i] = ornRng.pick([0, 1, 2, 3], [0.28, 0.28, 0.28, 0.16]);
+      ornShape[i] = ornRng.pick([0, 1, 2], [0.40, 0.40, 0.20]);
       const c = ornPalette[ornRng.int(ornPalette.length)];
       ornColor[i * 3] = c[0];
       ornColor[i * 3 + 1] = c[1];
       ornColor[i * 3 + 2] = c[2];
-      ornSize[i] = ornRng.between(0.42, 0.86);
+      ornSize[i] = ornRng.between(0.26, 0.48);
       ornPhase[i] = ornRng.between(0, TAU);
       ornSpeed[i] = ornRng.between(0.35, 0.95);
     }
@@ -1087,9 +1187,32 @@ export class TreeParticles {
     });
     this.scatterOrnamentsPoints = new THREE.Points(this.scatterOrnamentsGeometry, this.scatterOrnamentsMaterial);
     this.scatterOrnamentsPoints.frustumCulled = false;
+    this.scatterOrnamentsPoints.visible = false;
 
     this.group.add(this.points);
     this.group.add(this.starPoints);
+
+    // 仅写入深度的沙漏实体遮挡网格，确保后方环绕照片绝不会遮挡沙漏主体与年份
+    const lathePts = [];
+    for (let i = 0; i <= 44; i++) {
+      const y = HG_BASE_Y + (i / 44) * (HG_TOP_Y - HG_BASE_Y);
+      const isCap = y <= 0.64 || y >= 9.03;
+      const r = isCap ? 3.76 : hourglassRadius(y) * 0.96;
+      lathePts.push(new THREE.Vector2(r, y));
+    }
+    this.hourglassDepthGeometry = new THREE.LatheGeometry(lathePts, 32);
+    this.hourglassDepthMaterial = new THREE.MeshBasicMaterial({
+      colorWrite: false,
+      depthWrite: true,
+      depthTest: true,
+      side: THREE.DoubleSide,
+    });
+    this.hourglassDepthMesh = new THREE.Mesh(this.hourglassDepthGeometry, this.hourglassDepthMaterial);
+    this.hourglassDepthMesh.renderOrder = -10;
+    this.hourglassDepthMesh.frustumCulled = false;
+    this._hourglassRaycaster = new THREE.Raycaster();
+    this._hourglassNdc = new THREE.Vector2();
+    this._hourglassHitVec = new THREE.Vector3();
     this.group.add(this.bigSnowPoints);
     this.group.add(this.scatterOrnamentsPoints);
   }
@@ -1144,34 +1267,19 @@ export class TreeParticles {
       speeds.push(speed);
     };
 
-    // 1. 蕾丝花边闪耀金属圆形蛋糕底托盘 (kind 17)
-    for (let i = 0; i < n(18000); i++) {
-      const r = 5.18 * Math.sqrt(rng.rand());
+    // 1. 沙漏底盘柔和星尘垫 (kind 17，去除刺眼实线同心亮环)
+    for (let i = 0; i < n(5500); i++) {
+      const r = 3.99 * Math.sqrt(rng.rand());
       const a = rng.between(0, TAU);
-      const y = rng.between(0.16, 0.34);
-      const rimGlow = smooth((r - 4.25) / 0.95);
-      const gain = rng.between(0.36, 0.84) * (0.60 + 0.58 * rimGlow);
-      add(r * Math.cos(a), y, r * Math.sin(a), 0, gain, rimGlow * 0.85, rng.between(0.048, 0.095), 17);
-    }
-    // 蕾丝花边波浪外缘 + 细纹双圈
-    for (let i = 0; i < n(8000); i++) {
-      const a = rng.between(0, TAU);
-      const lace = Math.abs(Math.sin(a * 16.0));
-      const r = 5.14 + 0.24 * lace + rng.normal(0, 0.028);
-      const y = rng.between(0.19, 0.33);
-      add(r * Math.cos(a), y, r * Math.sin(a), 0, rng.between(0.72, 1.18), 0.92, rng.between(0.046, 0.088), 17);
-    }
-    for (const ringR of [4.80, 5.04]) {
-      for (let i = 0; i < n(1800); i++) {
-        const a = rng.between(0, TAU);
-        const r = ringR + rng.normal(0, 0.018);
-        add(r * Math.cos(a), rng.between(0.20, 0.32), r * Math.sin(a), 0, rng.between(0.65, 1.02), 0.85, rng.between(0.042, 0.080), 17);
-      }
+      const y = rng.between(0.10, 0.22);
+      const rimGlow = smooth((r - 3.02) / 0.97);
+      const gain = rng.between(0.26, 0.58) * (0.62 + 0.38 * rimGlow);
+      add(r * Math.cos(a), y, r * Math.sin(a), 0, gain, rimGlow * 0.48, rng.between(0.042, 0.084), 17);
     }
 
-    // 2. 外围星河地面微光反射 (kind 0 / 13 / 14 / 7)
-    const rings = [6.0, 7.2, 8.6, 10.2, 12.0, 14.0];
-    const ringWeight = rings.map((r) => Math.pow(r, 0.7));
+    // 2. 广阔星河地面星尘地毯（参考 003-圣诞树 的 12 道波纹环 + 满盘星尘 + 4 条螺旋臂）
+    const rings = [2.4, 3.2, 4.1, 5.1, 6.2, 7.4, 8.7, 10.1, 11.6, 13.2, 14.9, 16.6];
+    const ringWeight = rings.map((r) => Math.pow(r, 0.8));
     const ringSum = ringWeight.reduce((a, b) => a + b, 0);
     const pickRing = () => {
       let r = rng.rand() * ringSum;
@@ -1182,414 +1290,307 @@ export class TreeParticles {
       return rings.length - 1;
     };
 
-    for (let i = 0; i < n(15000); i++) {
+    for (let i = 0; i < n(52000); i++) {
       const base = rings[pickRing()];
       const a = rng.between(0, TAU);
-      const r = base + rng.normal(0, 0.18 + base * 0.02);
-      const edge = smooth((r - 9.5) / 5.5);
-      const role = rng.pick([0, 1, 2, 3, 4]);
-      const gain = rng.between(0.24, 0.58) * (1 - edge);
-      add(r * Math.cos(a), rng.normal(0.02, 0.04), r * Math.sin(a), role, gain, 0.25, rng.between(0.042, 0.086), 0);
+      let r =
+        base +
+        0.075 * Math.sin(3 * a + base * 0.8) +
+        0.04 * Math.sin(7 * a - base) +
+        rng.normal(0, 0.12 + base * 0.018);
+      const edge = smooth((r - 10.5) / 6.5);
+      const role = r < 5.5 ? rng.pick([0, 4, 1, 2]) : rng.pick([0, 1, 2, 3, 4]);
+      const gain = r < 5.5
+        ? rng.between(0.54, 1.02)
+        : (r < 10.5 ? rng.between(0.32, 0.72) : rng.between(0.14, 0.36) * (1 - edge));
+      r += 0.10 * Math.pow(Math.max(0, r - 10), 2);
+      add(r * Math.cos(a), rng.normal(0.02, 0.045), r * Math.sin(a), role, gain, 0.24, rng.between(0.044, 0.092), 0);
     }
 
-    for (let i = 0; i < n(1800); i++) {
-      const r = Math.sqrt(rng.between(5.5 * 5.5, 15.5 * 15.5));
+    for (let i = 0; i < n(36000); i++) {
+      let r = Math.sqrt(rng.between(4, 16.6 * 16.6));
       const a = rng.between(0, TAU);
-      const fade = 1 - smooth((r - 9.5) / 6.0);
+      const edge = smooth((r - 10.5) / 6.5);
+      const tRing = clamp((r - 2.4) / 14.2, 0, 1);
+      const role = r < 5.5 ? rng.pick([0, 4, 1, 2]) : rng.pick([0, 1, 2, 3, 4]);
+      const gain = rng.between(0.24, 0.64) * (1.22 - 0.78 * tRing) * (1 - edge * 0.65);
+      r += 0.10 * Math.pow(Math.max(0, r - 10), 2);
+      add(r * Math.cos(a), rng.normal(0.01, 0.05), r * Math.sin(a), role, gain, 0.18, rng.between(0.042, 0.090), 0);
+    }
+
+    for (let i = 0; i < n(16000); i++) {
+      const arm = rng.int(4);
+      let r = rng.between(2.8, 16.0);
+      const a = (arm * Math.PI) / 2 + r * 0.33 + rng.normal(0, 0.11);
+      const tRing = clamp((r - 2.4) / 14.2, 0, 1);
+      const f = rng.between(0.26, 0.76) * (1.18 - 0.76 * tRing) * (1 - smooth((r - 10.5) / 6.5) * 0.65);
+      r += 0.10 * Math.pow(Math.max(0, r - 10), 2);
+      const role = arm % 2 === 0 ? 0 : 1;
+      add(r * Math.cos(a), rng.normal(0.04, 0.035), r * Math.sin(a), role, f, 0.20, rng.between(0.046, 0.095), 0);
+    }
+
+    for (let i = 0; i < n(2800); i++) {
+      let r = Math.sqrt(rng.between(3.2 * 3.2, 16.2 * 16.2));
+      const a = rng.between(0, TAU);
+      const fade = 1 - smooth((r - 10.0) / 6.2);
+      r += 0.10 * Math.pow(Math.max(0, r - 10), 2);
       const role = rng.pick([4, 0, 1, 3]);
-      add(r * Math.cos(a), rng.between(0.03, 0.12), r * Math.sin(a), role, 0.90 * fade, 0.2, rng.between(0.09, 0.19), 7);
+      add(r * Math.cos(a), rng.between(0.03, 0.12), r * Math.sin(a), role, 0.76 * fade, 0.2, rng.between(0.085, 0.175), 7);
     }
 
-    for (let i = 0; i < n(3800); i++) {
-      const r = Math.sqrt(extra.between(5.6 * 5.6, 16.0 * 16.0));
+    for (let i = 0; i < n(3600); i++) {
+      const r = Math.sqrt(extra.between(4.5 * 4.5, 16.5 * 16.5));
       const a = extra.between(0, TAU);
-      const gain = extra.between(0.32, 0.78) * (1 - smooth((r - 9.8) / 6.2));
+      const gain = extra.between(0.26, 0.62) * (1 - smooth((r - 9.8) / 6.5));
       const role = extra.pick([4, 2, 1, 3]);
-      add(r * Math.cos(a), extra.between(0.025, 0.10), r * Math.sin(a), role, gain, 0.2, extra.between(0.09, 0.18), 13, 0, extra);
+      add(r * Math.cos(a), extra.between(0.025, 0.10), r * Math.sin(a), role, gain, 0.2, extra.between(0.085, 0.165), 13, 0, extra);
     }
 
-    for (let i = 0; i < n(2200); i++) {
-      const r = Math.sqrt(extra.between(7.0 * 7.0, 21.5 * 21.5));
+    for (let i = 0; i < n(1600); i++) {
+      const r = Math.sqrt(extra.between(6.0 * 6.0, 20.5 * 20.5));
       const a = extra.between(0, TAU);
       const y = -Math.log(Math.max(1e-7, extra.rand())) + 0.08;
-      const fade = (1 - smooth((r - 10) / 12)) * Math.exp(-y * 0.15);
+      const fade = (1 - smooth((r - 10) / 11)) * Math.exp(-y * 0.18);
       const role = extra.pick([0, 2, 1, 3]);
-      add(r * Math.cos(a), y, r * Math.sin(a), role, fade * extra.between(0.28, 0.65), 0.15, extra.between(0.08, 0.18), 14, extra.between(0.2, 0.65), extra);
+      add(r * Math.cos(a), y, r * Math.sin(a), role, fade * extra.between(0.22, 0.52), 0.15, extra.between(0.075, 0.155), 14, extra.between(0.2, 0.65), extra);
     }
 
-    // 3. 三层大型华丽生日蛋糕主体
-    const tierAreaSum = CAKE_TIERS.reduce((sum, t) => sum + t.r * (t.y1 - t.y0), 0);
-    const tierVolSum = CAKE_TIERS.reduce((sum, t) => sum + t.r * t.r * (t.y1 - t.y0), 0);
-
-    CAKE_TIERS.forEach((tier, ti) => {
-      const tierH = tier.y1 - tier.y0;
-      const areaShare = (tier.r * tierH) / tierAreaSum;
-      const volShare = (tier.r * tier.r * tierH) / tierVolSum;
-      const nextTier = CAKE_TIERS[ti + 1];
-      const innerShelfR = nextTier ? nextTier.r * 0.90 : 0.0;
-
-      // 3a. 蛋糕外柱面糖霜粒子 (kind 1)
-      const wallCount = n(Math.round(86000 * areaShare));
-      for (let i = 0; i < wallCount; i++) {
+    // 3. 3D 宇宙时间沙漏精雕顶底端盖 + 三阶金丝边 + 放射刻线 + 双层星盘罗盘花 + 菱纹束腰金箍 + 8道纬线金环 + 双副环旋车立柱 (kind 19)
+    const addCapPlate = (y0, y1, count, isTop) => {
+      const discN = Math.round(n(count) * 0.36);
+      const rimN = Math.max(40, n(count) - discN);
+      for (let i = 0; i < discN; i++) {
+        const r = 3.81 * Math.sqrt(rng.rand());
         const a = rng.between(0, TAU);
-        const hLocal = rng.rand();
-        const y = tier.y0 + hLocal * tierH;
-        const ripple = 0.032 * Math.sin(a * 16.0 + hLocal * 6.0);
-        const r = tier.r + ripple + rng.normal(0, 0.048);
-        const topFrost = smooth((hLocal - 0.72) / 0.28);
-        const gain = rng.between(0.46, 0.94) * (0.56 + 0.52 * hLocal);
-        add(r * Math.cos(a), y, r * Math.sin(a), tier.role, gain, topFrost * 0.64, rng.between(0.044, 0.095), 1);
+        const y = isTop ? lerpOr(y0, y1, rng.rand()) : lerpOr(y0, y1, Math.pow(rng.rand(), 0.75));
+        const rimMix = smooth((r - 2.95) / 0.86);
+        add(r * Math.cos(a), y, r * Math.sin(a), 0, rng.between(0.46, 0.94) * (0.65 + 0.56 * rimMix), rimMix, rng.between(0.028, 0.056), 19);
       }
-
-      // 3b. 蛋糕顶面台肩霜雪层 + 顶部边缘奶油滴落边 (kind 2)
-      const topCount = n(Math.round(30000 * (tier.r / 10.10)));
-      for (let i = 0; i < topCount; i++) {
+      const rimBands = [
+        [3.87, 0.0, 0.48],
+        [3.65, isTop ? -0.04 : 0.04, 0.78],
+        [3.31, isTop ? -0.072 : 0.072, 1.0],
+      ];
+      for (let i = 0; i < rimN; i++) {
         const a = rng.between(0, TAU);
-        const u = rng.rand();
-        const r = Math.sqrt(innerShelfR * innerShelfR + u * (tier.r * tier.r - innerShelfR * innerShelfR));
-        const y = tier.y1 + rng.normal(0, 0.032);
-        const gain = rng.between(0.68, 1.12);
-        add(r * Math.cos(a), y, r * Math.sin(a), tier.role, gain, rng.between(0.48, 0.90), rng.between(0.046, 0.092), 2);
+        const bandPick = rng.rand();
+        const band = bandPick < rimBands[0][2] ? rimBands[0] : (bandPick < rimBands[1][2] ? rimBands[1] : rimBands[2]);
+        const r = band[0] + rng.normal(0, 0.007);
+        const y = lerpOr(y0, y1, rng.rand()) + band[1];
+        const bevel = Math.abs(Math.sin(((y - y0) / Math.max(0.01, y1 - y0)) * Math.PI));
+        add(r * Math.cos(a), y, r * Math.sin(a), 0, rng.between(0.76, 1.30) * (0.74 + 0.34 * bevel), 0.60 + 0.36 * bevel, rng.between(0.026, 0.054), 19);
       }
-
-      // 奶油淋面波浪滴落
-      const dripCount = n(Math.round(8500 * areaShare));
-      for (let i = 0; i < dripCount; i++) {
-        const a = rng.between(0, TAU);
-        const dripWave = 0.14 + 0.26 * Math.pow(0.5 + 0.5 * Math.sin(a * tier.swags * 1.5 + ti), 2.0);
-        const d = rng.rand() * dripWave;
-        const y = tier.y1 - d;
-        const r = tier.r + 0.055 + rng.normal(0, 0.018);
-        add(r * Math.cos(a), y, r * Math.sin(a), tier.role, rng.between(0.75, 1.15), 0.78, rng.between(0.048, 0.088), 2);
-      }
-
-      // 3c. 蛋糕内部体积填充 (kind 3)
-      const fillCount = n(Math.round(24000 * volShare));
-      for (let i = 0; i < fillCount; i++) {
-        const a = rng.between(0, TAU);
-        const r = tier.r * Math.sqrt(rng.between(0.04, 0.94));
-        const hLocal = rng.rand();
-        const y = tier.y0 + hLocal * tierH;
-        const gain = rng.between(0.28, 0.68) * (0.65 + 0.35 * hLocal);
-        add(r * Math.cos(a), y, r * Math.sin(a), tier.role, gain, 0.20, rng.between(0.042, 0.094), 3);
-      }
-
-      // 3d. 蛋糕侧面波浪形珍珠花环 (Swag Garlands)
-      const swagPoints = n(Math.round(5600 * (tier.r / 4.50)));
-      const swagTopY = tier.y1 - 0.18;
-      const swagAmp = tierH * 0.42;
-      for (let i = 0; i < swagPoints; i++) {
-        const a = rng.between(0, TAU);
-        const arc = Math.abs(Math.sin(a * tier.swags * 0.5));
-        const y = swagTopY - swagAmp * (1 - arc * arc) + rng.normal(0, 0.018);
-        const r = tier.r + 0.06 + rng.normal(0, 0.018);
-        add(r * Math.cos(a), y, r * Math.sin(a), tier.role, rng.between(0.82, 1.25), 0.85, rng.between(0.046, 0.086), 2);
-      }
-      // 每个花环谷底悬挂一颗亮珍珠坠饰
-      for (let s = 0; s < tier.swags; s++) {
-        const a = ((s + 0.5) / tier.swags) * TAU;
-        const px = (tier.r + 0.08) * Math.cos(a);
-        const py = swagTopY - swagAmp - 0.05;
-        const pz = (tier.r + 0.08) * Math.sin(a);
-        add(px, py, pz, tier.role, 1.25, 0.65, rng.between(0.26, 0.34), 11, rng.between(0.2, 0.7));
-      }
-
-      // 3e. 每层顶部边缘的一圈立体糖珠裱花 (kind 11 + kind 2)
-      const beadCluster = Math.max(8, n(30));
-      for (let p = 0; p < tier.pearls; p++) {
-        const a = (p / tier.pearls) * TAU + (ti % 2) * (Math.PI / tier.pearls);
-        const bx = (tier.r + 0.05) * Math.cos(a);
-        const by = tier.y1 - 0.02;
-        const bz = (tier.r + 0.05) * Math.sin(a);
-        add(bx, by, bz, tier.role, 1.22, 0.55, rng.between(0.28, 0.36), 11, rng.between(0.18, 0.65));
-
-        for (let k = 0; k < beadCluster; k++) {
-          const theta = rng.between(0, TAU);
-          const phi = Math.acos(rng.between(-1, 1));
-          const rad = rng.between(0.07, 0.135);
-          add(
-            bx + rad * Math.sin(phi) * Math.cos(theta),
-            by + rad * Math.cos(phi),
-            bz + rad * Math.sin(phi) * Math.sin(theta),
-            tier.role, rng.between(0.75, 1.15), 0.76, rng.between(0.046, 0.086), 2
-          );
+      // 16 条端盖放射雕花刻线
+      for (let s = 0; s < 16; s++) {
+        const sa = (s / 16) * TAU;
+        const spokeY = isTop ? y1 - 0.02 : y0 + 0.02;
+        for (let i = 0; i < n(110); i++) {
+          const r = rng.between(0.42, 3.78);
+          const a = sa + rng.normal(0, 0.006);
+          add(r * Math.cos(a), spokeY + rng.normal(0, 0.008), r * Math.sin(a), 4, rng.between(0.72, 1.18), 0.88, rng.between(0.026, 0.052), 19);
         }
       }
-
-      // 3f. 台肩上的立体奶油旋转裱花塔 + 鲜红草莓交替排列 (Florette Swirls & Strawberries)
-      const shelfR = nextTier ? (tier.r + nextTier.r) * 0.50 + 0.04 : tier.r * 0.74;
-      const swirlPts = Math.max(24, n(125));
-      const berryPts = Math.max(24, n(115));
-      for (let f = 0; f < tier.florets; f++) {
-        // 奶油旋转裱花塔
-        const af = (f / tier.florets) * TAU;
-        const fx = shelfR * Math.cos(af);
-        const fz = shelfR * Math.sin(af);
-        for (let j = 0; j < swirlPts; j++) {
-          const t = Math.sqrt(rng.rand());
-          const ang = t * 2.0 * TAU;
-          const rr = 0.24 * Math.pow(1 - t, 0.65);
-          const tube = (0.065 * (1 - 0.68 * t) + 0.04) * 0.5;
-          const phi = rng.between(0, TAU);
-          const ridge = 0.78 + 0.22 * Math.cos(phi * 5.0);
-          const sx = fx + Math.cos(ang) * (rr + Math.cos(phi) * tube);
-          const sy = tier.y1 + t * 0.44 + Math.sin(phi) * tube * 0.8;
-          const sz = fz + Math.sin(ang) * (rr + Math.cos(phi) * tube);
-          add(sx, sy, sz, 4, rng.between(0.72, 1.15) * ridge, 0.82, rng.between(0.044, 0.082), 2);
-        }
-
-        // 草莓 / 红樱桃甜点（角度交错半格）
-        const ab = ((f + 0.5) / tier.florets) * TAU;
-        const bx = shelfR * Math.cos(ab);
-        const bz = shelfR * Math.sin(ab);
-        for (let j = 0; j < berryPts; j++) {
-          const t = rng.rand();
-          const a = rng.between(0, TAU);
-          if (t < 0.82) {
-            const bt = t / 0.82;
-            const profile = Math.sin(Math.pow(bt, 0.58) * Math.PI * 0.85);
-            const br = 0.18 * profile * Math.sqrt(rng.between(0.25, 1.0));
-            const by = tier.y1 + 0.04 + bt * 0.34;
-            add(bx + br * Math.cos(a), by, bz + br * Math.sin(a), 0, rng.between(0.72, 1.16), bt, rng.between(0.045, 0.084), 18);
-          } else {
-            // 顶部小绿叶点缀
-            const lr = rng.between(0.03, 0.14);
-            const ly = tier.y1 + 0.36 + rng.between(0.0, 0.06);
-            add(bx + lr * Math.cos(a), ly, bz + lr * Math.sin(a), 1, rng.between(0.75, 1.10), 0.2, rng.between(0.044, 0.078), 18);
-          }
+      // 外圈星盘表盘细环与 12 处罗马时辰刻度
+      const dialY = isTop ? y1 - 0.015 : y0 + 0.015;
+      for (let i = 0; i < n(900); i++) {
+        const a = rng.between(0, TAU);
+        const r = 2.45 + rng.normal(0, 0.007);
+        add(r * Math.cos(a), dialY + rng.normal(0, 0.006), r * Math.sin(a), 4, rng.between(0.74, 1.18), 0.88, rng.between(0.024, 0.048), 19);
+      }
+      for (let h = 0; h < 12; h++) {
+        const ha = (h / 12) * TAU;
+        for (let i = 0; i < n(40); i++) {
+          const r = rng.between(2.23, 2.65);
+          add(r * Math.cos(ha + rng.normal(0, 0.005)), dialY + rng.normal(0, 0.006), r * Math.sin(ha + rng.normal(0, 0.005)), 4, rng.between(0.84, 1.28), 0.94, rng.between(0.026, 0.050), 19);
         }
       }
-    });
+      // 内圈表盘细环与 8 芒星罗盘纹章
+      for (let i = 0; i < n(550); i++) {
+        const a = rng.between(0, TAU);
+        const r = 1.48 + rng.normal(0, 0.006);
+        add(r * Math.cos(a), dialY + rng.normal(0, 0.006), r * Math.sin(a), 4, rng.between(0.76, 1.22), 0.90, rng.between(0.024, 0.046), 19);
+      }
+      for (let s = 0; s < 8; s++) {
+        const sa = (s / 8) * TAU;
+        for (let i = 0; i < n(45); i++) {
+          const r = rng.between(0.28, 1.42);
+          add(r * Math.cos(sa + rng.normal(0, 0.005)), dialY + rng.normal(0, 0.006), r * Math.sin(sa + rng.normal(0, 0.005)), 4, rng.between(0.86, 1.32), 0.95, rng.between(0.024, 0.048), 19);
+        }
+      }
+      for (let k = 0; k < 36; k++) {
+        const a = (k / 36) * TAU;
+        add(3.87 * Math.cos(a), (y0 + y1) * 0.5, 3.87 * Math.sin(a), 4, 1.24, 0.90, rng.between(0.046, 0.068), 11, rng.between(0.2, 0.8));
+      }
+    };
+    const lerpOr = (a, b, t) => a + (b - a) * t;
+    addCapPlate(HG_BASE_Y, 0.64, 17500, false);
+    addCapPlate(9.03, HG_TOP_Y, 17500, true);
 
-    // 底层蛋糕脚边一圈小珍珠裱花
-    const baseBeadCount = 46;
-    const baseCluster = Math.max(6, n(20));
-    for (let p = 0; p < baseBeadCount; p++) {
-      const a = (p / baseBeadCount) * TAU;
-      const bx = 4.54 * Math.cos(a);
-      const by = 0.44;
-      const bz = 4.54 * Math.sin(a);
-      add(bx, by, bz, 0, 1.08, 0.45, rng.between(0.24, 0.31), 11, rng.between(0.18, 0.65));
-      for (let k = 0; k < baseCluster; k++) {
-        const theta = rng.between(0, TAU);
-        const phi = Math.acos(rng.between(-1, 1));
-        const rad = rng.between(0.05, 0.11);
-        add(
-          bx + rad * Math.sin(phi) * Math.cos(theta),
-          by + rad * Math.cos(phi),
-          bz + rad * Math.sin(phi) * Math.sin(theta),
-          0, rng.between(0.65, 1.02), 0.68, rng.between(0.044, 0.080), 2
-        );
+    // 双棱束腰精雕金箍 + 交叉菱格花丝 + 16 颗微光腰珠
+    for (let i = 0; i < n(2600); i++) {
+      const a = rng.between(0, TAU);
+      const band = rng.rand();
+      const y = band < 0.25 ? 4.71 + rng.normal(0, 0.005)
+        : (band < 0.50 ? 4.97 + rng.normal(0, 0.005) : rng.between(4.71, 4.97));
+      const ridge = band < 0.50 ? 0.054 : 0.038;
+      const r = hourglassRadius(y) + ridge + rng.normal(0, 0.005);
+      add(r * Math.cos(a), y, r * Math.sin(a), band < 0.50 ? 4 : 0, rng.between(0.84, 1.34), 0.90, rng.between(0.026, 0.052), 19);
+    }
+    for (let i = 0; i < n(900); i++) {
+      const a = rng.between(0, TAU);
+      const sign = i % 2 === 0 ? 1 : -1;
+      const y = HG_WAIST_Y + sign * 0.11 * Math.sin(a * 8.0) + rng.normal(0, 0.004);
+      const r = hourglassRadius(y) + 0.050 + rng.normal(0, 0.004);
+      add(r * Math.cos(a), y, r * Math.sin(a), 4, rng.between(0.88, 1.32), 0.94, rng.between(0.024, 0.046), 19);
+    }
+    const waistPearlR = hourglassRadius(HG_WAIST_Y) + 0.062;
+    for (let k = 0; k < 16; k++) {
+      const a = (k / 16) * TAU;
+      add(waistPearlR * Math.cos(a), HG_WAIST_Y, waistPearlR * Math.sin(a), 4, 1.20, 0.90, rng.between(0.042, 0.060), 11, rng.between(0.2, 0.8));
+    }
+    // 8 道纤细纬线金丝环
+    for (const ringY of [0.70, 1.91, 3.20, 3.96, 5.72, 6.48, 7.77, 8.98]) {
+      const ringR = hourglassRadius(ringY) + 0.015;
+      for (let i = 0; i < n(720); i++) {
+        const a = rng.between(0, TAU);
+        const r = ringR + rng.normal(0, 0.005);
+        const y = ringY + rng.normal(0, 0.005);
+        add(r * Math.cos(a), y, r * Math.sin(a), 0, rng.between(0.76, 1.24), 0.86, rng.between(0.026, 0.052), 19);
+      }
+    }
+    // 4 根密集旋车鎏金立柱（7 道饰环 + 束腰双副细环）
+    for (let k = 0; k < 4; k++) {
+      const pa = Math.PI / 4 + (k * Math.PI) / 2;
+      const px = 3.65 * Math.cos(pa);
+      const pz = 3.65 * Math.sin(pa);
+      for (let i = 0; i < n(1350); i++) {
+        const y = rng.between(0.60, 9.09);
+        const flute = 0.040 + 0.009 * Math.cos(y * 6.8);
+        const localA = rng.between(0, TAU);
+        const rr = Math.sqrt(rng.rand()) * flute;
+        add(px + rr * Math.cos(localA), y, pz + rr * Math.sin(localA), 0, rng.between(0.72, 1.22), 0.78, rng.between(0.026, 0.052), 19);
+      }
+      for (const fy of [0.74, 2.11, 3.47, 4.84, 6.21, 7.57, 8.93]) {
+        for (let j = 0; j < n(140); j++) {
+          const fa = rng.between(0, TAU);
+          const fr = 0.088 + rng.normal(0, 0.005);
+          add(px + fr * Math.cos(fa), fy + rng.normal(0, 0.011), pz + fr * Math.sin(fa), 4, rng.between(0.88, 1.34), 0.94, rng.between(0.026, 0.050), 19);
+        }
+      }
+      for (const fy of [4.66, 5.02]) {
+        for (let j = 0; j < n(70); j++) {
+          const fa = rng.between(0, TAU);
+          const fr = 0.072 + rng.normal(0, 0.004);
+          add(px + fr * Math.cos(fa), fy + rng.normal(0, 0.008), pz + fr * Math.sin(fa), 4, rng.between(0.84, 1.28), 0.92, rng.between(0.024, 0.046), 19);
+        }
       }
     }
 
-    // 3g. 蛋糕上的可爱 3D 粒子小熊、小兔与马卡龙甜点 (kind 19)
-    const addEllipsoid = (cx, cy, cz, ang, scale, lx, ly, lz, rx, ry, rz, role, count, tiltZ = 0) => {
-      const sinA = Math.sin(ang);
-      const cosA = Math.cos(ang);
-      const sinT = Math.sin(tiltZ);
-      const cosT = Math.cos(tiltZ);
-      const pts = Math.max(6, n(count));
-      for (let i = 0; i < pts; i++) {
-        const theta = rng.between(0, TAU);
-        const phi = Math.acos(rng.between(-1, 1));
-        const shell = rng.rand() < 0.82 ? rng.between(0.76, 1.0) : Math.cbrt(rng.rand()) * 0.76;
-        let px = rx * shell * Math.sin(phi) * Math.cos(theta);
-        let py = ry * shell * Math.cos(phi);
-        const pz = rz * shell * Math.sin(phi) * Math.sin(theta);
-        if (tiltZ !== 0) {
-          const tx = px * cosT - py * sinT;
-          const ty = px * sinT + py * cosT;
-          px = tx;
-          py = ty;
-        }
-        const xLocal = (lx + px) * scale;
-        const yLocal = (ly + py) * scale;
-        const zLocal = (lz + pz) * scale;
-        const wx = cx - xLocal * sinA + zLocal * cosA;
-        const wz = cz + xLocal * cosA + zLocal * sinA;
-        add(wx, cy + yLocal, wz, role, rng.between(0.80, 1.22), shell, rng.between(0.046, 0.085), 19);
+    // 4. 晶莹双层琉璃沙漏外壁 + 喉部内壁焦散层 + 24 条经线 + 2 道反向螺旋折射细丝 (kind 1 / kind 2)
+    const glassCount = n(70000);
+    for (let i = 0; i < glassCount; i++) {
+      const u = rng.rand() * 2 - 1;
+      const curved = Math.sign(u) * Math.pow(Math.abs(u), 0.82);
+      const y = HG_WAIST_Y + curved * 4.22;
+      const r = hourglassRadius(y) + rng.normal(0, 0.0065);
+      const a = rng.between(0, TAU);
+      const waistGlow = 1.0 - smooth(Math.abs(y - HG_WAIST_Y) / 1.60);
+      const rimGlow = smooth((Math.abs(y - HG_WAIST_Y) - 2.90) / 1.35);
+      const role = y > HG_WAIST_Y ? rng.pick([2, 1, 4, 3]) : rng.pick([0, 4, 2, 1]);
+      const gain = rng.between(0.42, 0.90) * (0.76 + 0.56 * waistGlow + 0.34 * rimGlow);
+      add(r * Math.cos(a), y, r * Math.sin(a), role, gain, 0.34 + 0.52 * waistGlow, rng.between(0.028, 0.058), 1);
+    }
+    // 束腰内层双壁水晶焦散折射壁
+    const innerGlassN = n(3200);
+    for (let i = 0; i < innerGlassN; i++) {
+      const y = rng.between(3.70, 5.98);
+      const r = Math.max(0.24, hourglassRadius(y) - 0.055) + rng.normal(0, 0.005);
+      const a = rng.between(0, TAU);
+      const waistGlow = 1.0 - smooth(Math.abs(y - HG_WAIST_Y) / 1.15);
+      const role = y > HG_WAIST_Y ? rng.pick([2, 4]) : rng.pick([0, 4]);
+      add(r * Math.cos(a), y, r * Math.sin(a), role, rng.between(0.56, 1.04) * (0.65 + 0.45 * waistGlow), 0.72 + 0.24 * waistGlow, rng.between(0.024, 0.048), 1);
+    }
+    // 24 条竖向超细玻璃高光经线（立体折射感）
+    const ribPts = Math.max(40, n(540));
+    for (let k = 0; k < 24; k++) {
+      const aBase = (k / 24) * TAU;
+      for (let i = 0; i < ribPts; i++) {
+        const y = rng.between(0.63, 9.05);
+        const r = hourglassRadius(y) + rng.normal(0, 0.005);
+        const a = aBase + rng.normal(0, 0.005);
+        const role = k % 6 === 0 ? 4 : (y > HG_WAIST_Y ? 2 : 0);
+        add(r * Math.cos(a), y, r * Math.sin(a), role, rng.between(0.76, 1.26), 0.82, rng.between(0.028, 0.056), 2);
       }
-    };
-
-    const addTeddyBear = (cx, cy, cz, ang, scale = 0.58) => {
-      addEllipsoid(cx, cy, cz, ang, scale, 0, 0.42, 0, 0.42, 0.46, 0.38, 0, 260);
-      addEllipsoid(cx, cy, cz, ang, scale, 0, 0.40, 0.25, 0.24, 0.28, 0.16, 1, 80);
-      addEllipsoid(cx, cy, cz, ang, scale, 0, 1.06, 0.02, 0.38, 0.34, 0.34, 0, 230);
-      addEllipsoid(cx, cy, cz, ang, scale, 0, 0.98, 0.32, 0.17, 0.13, 0.13, 1, 55);
-      addEllipsoid(cx, cy, cz, ang, scale, 0, 1.02, 0.44, 0.055, 0.042, 0.042, 2, 16);
-      for (const side of [-1, 1]) {
-        addEllipsoid(cx, cy, cz, ang, scale, side * 0.29, 1.35, 0, 0.145, 0.145, 0.08, 0, 50);
-        addEllipsoid(cx, cy, cz, ang, scale, side * 0.29, 1.35, 0.06, 0.075, 0.075, 0.04, 2, 20);
-        addEllipsoid(cx, cy, cz, ang, scale, side * 0.40, 0.52, 0.16, 0.13, 0.19, 0.14, 0, 45, side * -0.35);
-        addEllipsoid(cx, cy, cz, ang, scale, side * 0.24, 0.14, 0.34, 0.15, 0.13, 0.19, 0, 50);
-        addEllipsoid(cx, cy, cz, ang, scale, side * 0.24, 0.14, 0.50, 0.08, 0.075, 0.04, 2, 16);
-        addEllipsoid(cx, cy, cz, ang, scale, side * 0.11, 0.76, 0.31, 0.10, 0.065, 0.05, 2, 22, side * 0.25);
+    }
+    // 2 道反向缠绕的纤细螺旋琉璃折射光丝
+    const helixN = n(1800);
+    for (const dir of [-1, 1]) {
+      for (let i = 0; i < helixN; i++) {
+        const t = i / Math.max(1, helixN - 1);
+        const y = lerpOr(0.68, 9.00, t) + rng.normal(0, 0.007);
+        const r = hourglassRadius(y) + 0.004 + rng.normal(0, 0.004);
+        const a = dir * t * TAU * 1.25 + (dir > 0 ? 0 : Math.PI * 0.5) + rng.normal(0, 0.005);
+        const role = dir > 0 ? (y > HG_WAIST_Y ? 4 : 0) : 2;
+        add(r * Math.cos(a), y, r * Math.sin(a), role, rng.between(0.72, 1.18), 0.78, rng.between(0.026, 0.052), 2);
       }
-    };
+    }
 
-    const addBunny = (cx, cy, cz, ang, scale = 0.58) => {
-      addEllipsoid(cx, cy, cz, ang, scale, 0, 0.40, 0, 0.38, 0.44, 0.36, 1, 240);
-      addEllipsoid(cx, cy, cz, ang, scale, 0, 0.24, -0.36, 0.14, 0.14, 0.14, 1, 40);
-      addEllipsoid(cx, cy, cz, ang, scale, 0, 1.02, 0.03, 0.35, 0.32, 0.32, 1, 220);
-      addEllipsoid(cx, cy, cz, ang, scale, 0, 0.99, 0.35, 0.048, 0.036, 0.036, 2, 16);
-      for (const side of [-1, 1]) {
-        addEllipsoid(cx, cy, cz, ang, scale, side * 0.17, 1.64, -0.02, 0.115, 0.42, 0.08, 1, 90, side * -0.14);
-        addEllipsoid(cx, cy, cz, ang, scale, side * 0.17, 1.62, 0.04, 0.065, 0.31, 0.04, 2, 45, side * -0.14);
-        addEllipsoid(cx, cy, cz, ang, scale, side * 0.22, 0.96, 0.27, 0.08, 0.055, 0.05, 2, 18);
-        addEllipsoid(cx, cy, cz, ang, scale, side * 0.34, 0.50, 0.16, 0.12, 0.17, 0.13, 1, 40, side * -0.30);
-        addEllipsoid(cx, cy, cz, ang, scale, side * 0.22, 0.13, 0.30, 0.14, 0.12, 0.18, 1, 45);
-        addEllipsoid(cx, cy, cz, ang, scale, side * 0.10, 0.73, 0.29, 0.095, 0.06, 0.045, 2, 20, side * 0.22);
+    // 5. 上腔螺旋漩涡星尘流沙池（凹面漏斗形 + 外沿弯月光环 + 涡心亮眼） (kind 3)
+    const upperSandN = n(26000);
+    for (let i = 0; i < upperSandN; i++) {
+      const y = rng.between(5.00, 6.86);
+      const maxR = hourglassRadius(y) * 0.90;
+      const rNorm = Math.sqrt(rng.rand());
+      const r = maxR * rNorm;
+      const a = rng.between(0, TAU);
+      const surfaceY = 5.95 + 0.83 * Math.pow(rNorm, 1.35) + 0.026 * Math.sin(rNorm * 24.0 - a * 2.0);
+      if (y > surfaceY) {
+        const py = Math.max(5.00, surfaceY - rng.between(0.0, 0.20));
+        const pr = Math.min(r, hourglassRadius(py) * 0.90);
+        const meniscus = rNorm > 0.88 ? 0.22 : 0.0;
+        const vortex = rNorm < 0.22 ? 0.26 : 0.0;
+        add(pr * Math.cos(a), py, pr * Math.sin(a), vortex > 0 ? 4 : rng.pick([2, 1, 4]), rng.between(0.84, 1.34) + meniscus + vortex, Math.min(1, 0.74 + meniscus + vortex * 0.6), rng.between(0.028, 0.058), 3);
+      } else {
+        add(r * Math.cos(a), y, r * Math.sin(a), rng.pick([2, 1, 3, 4]), rng.between(0.40, 0.82), 0.28, rng.between(0.028, 0.056), 3);
       }
-    };
+    }
 
-    const addMacaron = (cx, cy, cz, ang, colorRole, scale = 0.92) => {
-      addEllipsoid(cx, cy, cz, ang, scale, 0, 0.09, 0, 0.24, 0.09, 0.24, colorRole, 75);
-      addEllipsoid(cx, cy, cz, ang, scale, 0, 0.19, 0, 0.22, 0.06, 0.22, 1, 55);
-      addEllipsoid(cx, cy, cz, ang, scale, 0, 0.29, 0, 0.24, 0.09, 0.24, colorRole, 75);
-    };
+    // 6. 下腔雕纹金色堆积沙丘（层理流沙 + 放射棱脊 + 峰顶柔光） (kind 18)
+    const lowerSandN = n(34000);
+    for (let i = 0; i < lowerSandN; i++) {
+      const rNorm = Math.sqrt(rng.rand());
+      const a = rng.between(0, TAU);
+      const coneTop = 2.88 - 1.28 * Math.pow(rNorm, 1.2) + 0.030 * Math.sin(a * 12.0) * rNorm * (1 - rNorm);
+      const y = rng.rand() < 0.36
+        ? coneTop - rng.between(0.0, 0.18)
+        : rng.between(0.64, coneTop);
+      const maxR = hourglassRadius(y) * 0.91;
+      const r = maxR * rNorm;
+      const isSurface = coneTop - y < 0.20;
+      const strata = 0.08 * Math.sin(y * 18.0 + rNorm * 4.0);
+      const apexSheen = isSurface && rNorm < 0.24 ? 0.24 : 0.0;
+      const rimSettle = isSurface && rNorm > 0.88 ? 0.18 : 0.0;
+      const gain = (isSurface ? rng.between(0.86, 1.34) + apexSheen + rimSettle : rng.between(0.46, 0.90)) + strata;
+      const blend = isSurface ? Math.min(1, rng.between(0.58, 0.98) + apexSheen * 0.5) : rng.between(0.12, 0.50);
+      add(r * Math.cos(a), Math.max(0.64, y), r * Math.sin(a), apexSheen > 0 ? 4 : 0, Math.max(0.2, gain), blend, rng.between(0.028, 0.058), 18);
+    }
 
-    const macaronRoles = [2, 3, 4];
-    const fillRingDecorations = (count, y, figR, macR, figScale, macScale, phaseOffset = 0) => {
+    // 7. 沙漏腰部倾泻而下的动态金沙细流 (kind 16)
+    const streamN = n(6600);
+    for (let i = 0; i < streamN; i++) {
+      const u = rng.rand();
+      const y = lerpOr(2.80, 5.44, u);
+      const r = rng.between(0.020, 0.088);
+      const a = rng.between(0, TAU);
+      add(r * Math.cos(a), y, r * Math.sin(a), u, rng.between(0.88, 1.44), rng.between(0.28, 0.96), rng.between(0.028, 0.058), 16);
+    }
+
+    // 8. 沙漏双年份 3D 粒子雕塑：下腔新岁 (2027) + 上腔旧岁 (2026) (kind 15，始终朝向屏幕前方)
+    const addYearParticles = (text, opts, role, baseCount) => {
+      const { segments, totalLen } = buildAgeSegments(text, opts);
+      if (!text || segments.length === 0) return;
+      const count = n(baseCount);
       for (let i = 0; i < count; i++) {
-        const ang = (i / count) * TAU + phaseOffset;
-        const fx = figR * Math.cos(ang);
-        const fz = figR * Math.sin(ang);
-        if (i % 2 === 0) addTeddyBear(fx, y, fz, ang, figScale);
-        else addBunny(fx, y, fz, ang, figScale);
-
-        const mAng = ((i + 0.5) / count) * TAU + phaseOffset;
-        addMacaron(macR * Math.cos(mAng), y, macR * Math.sin(mAng), mAng, macaronRoles[i % macaronRoles.length], macScale);
-      }
-    };
-
-    // 底层、中层、顶层台肩全周填满小熊、小兔与彩色马卡龙
-    fillRingDecorations(12, 2.34, 3.92, 4.10, 0.62, 0.96, -Math.PI * 0.50);
-    fillRingDecorations(8, 4.18, 2.86, 2.98, 0.58, 0.86, -Math.PI * 0.62);
-    fillRingDecorations(6, 5.92, 1.72, 1.88, 0.44, 0.72, -Math.PI * 0.35);
-
-    // 蕾丝底盘外围一圈再点缀 4 只小熊/小兔与 12 枚马卡龙
-    for (let i = 0; i < 4; i++) {
-      const ang = (i / 4) * TAU - Math.PI * 0.25;
-      const fx = 4.86 * Math.cos(ang);
-      const fz = 4.86 * Math.sin(ang);
-      if (i % 2 === 0) addBunny(fx, 0.34, fz, ang, 0.52);
-      else addTeddyBear(fx, 0.34, fz, ang, 0.52);
-    }
-    for (let i = 0; i < 12; i++) {
-      const mAng = (i / 12) * TAU;
-      addMacaron(4.92 * Math.cos(mAng), 0.34, 4.92 * Math.sin(mAng), mAng, macaronRoles[i % macaronRoles.length], 0.88);
-    }
-
-    // 3h. 逼真新鲜水果点缀：蓝莓串、奇异果片、芒果/甜橙块、带梗红樱桃 (kind 18)
-    const addFruitPt = (x, y, z, fRole, gain, glint = 0.4) => {
-      add(x, y, z, fRole, gain, glint, rng.between(0.045, 0.084), 18);
-    };
-
-    const addBlueberryCluster = (cx, cy, cz, ang, scale = 1.0) => {
-      const sinA = Math.sin(ang);
-      const cosA = Math.cos(ang);
-      const offsets = [[0, 0.11, 0], [-0.11, 0.09, 0.08], [0.11, 0.09, -0.06]];
-      for (const [ox, oy, oz] of offsets) {
-        const bx = cx + (ox * cosA - oz * sinA) * scale;
-        const bz = cz + (ox * sinA + oz * cosA) * scale;
-        const by = cy + oy * scale;
-        const pts = Math.max(8, n(34));
-        for (let i = 0; i < pts; i++) {
-          const theta = rng.between(0, TAU);
-          const phi = Math.acos(rng.between(-1, 1));
-          const rad = 0.105 * scale * (rng.rand() < 0.8 ? rng.between(0.78, 1.0) : Math.cbrt(rng.rand()) * 0.78);
-          addFruitPt(
-            bx + rad * Math.sin(phi) * Math.cos(theta),
-            by + rad * Math.cos(phi),
-            bz + rad * Math.sin(phi) * Math.sin(theta),
-            2, rng.between(0.85, 1.25), Math.max(0, Math.cos(phi))
-          );
-        }
-      }
-    };
-
-    const addKiwiSlice = (cx, cy, cz, ang, scale = 1.0) => {
-      const sinA = Math.sin(ang);
-      const cosA = Math.cos(ang);
-      const pts = Math.max(12, n(78));
-      for (let i = 0; i < pts; i++) {
-        const u = Math.sqrt(rng.rand());
-        const a = rng.between(0, Math.PI);
-        const lx = u * 0.25 * Math.cos(a) * scale;
-        const ly = (0.04 + u * 0.25 * Math.sin(a)) * scale;
-        const lz = rng.between(-0.04, 0.04) * scale;
-        const wx = cx - lx * sinA + lz * cosA;
-        const wz = cz + lx * cosA + lz * sinA;
-        const role = u < 0.36 ? 4 : (u < 0.48 && rng.rand() < 0.35 ? 5 : 1);
-        addFruitPt(wx, cy + ly, wz, role, rng.between(0.82, 1.20), u * 0.4);
-      }
-    };
-
-    const addMangoWedge = (cx, cy, cz, ang, scale = 1.0) => {
-      const sinA = Math.sin(ang);
-      const cosA = Math.cos(ang);
-      const pts = Math.max(10, n(68));
-      for (let i = 0; i < pts; i++) {
-        const t = rng.between(-1, 1);
-        const thick = (1 - t * t * 0.65) * 0.12 * scale;
-        const lx = t * 0.24 * scale;
-        const ly = (0.14 - t * t * 0.08 + rng.between(-thick, thick) * 0.65) * scale;
-        const lz = rng.between(-thick, thick);
-        const wx = cx - lx * sinA + lz * cosA;
-        const wz = cz + lx * cosA + lz * sinA;
-        addFruitPt(wx, cy + ly, wz, 3, rng.between(0.88, 1.28), 0.5 - Math.abs(t) * 0.3);
-      }
-    };
-
-    const addCherry = (cx, cy, cz, ang, scale = 1.0) => {
-      const pts = Math.max(10, n(56));
-      for (let i = 0; i < pts; i++) {
-        const theta = rng.between(0, TAU);
-        const phi = Math.acos(rng.between(-1, 1));
-        const rad = 0.14 * scale * (rng.rand() < 0.8 ? rng.between(0.78, 1.0) : Math.cbrt(rng.rand()) * 0.78);
-        addFruitPt(
-          cx + rad * Math.sin(phi) * Math.cos(theta),
-          cy + (0.13 + rad * Math.cos(phi)) * scale,
-          cz + rad * Math.sin(phi) * Math.sin(theta),
-          0, rng.between(0.90, 1.32), Math.max(0, Math.cos(phi))
-        );
-      }
-      const stemPts = Math.max(4, n(18));
-      for (let i = 0; i < stemPts; i++) {
-        const t = i / (stemPts - 1);
-        const sx = cx + Math.sin(ang) * t * 0.08 * scale;
-        const sy = cy + (0.25 + t * 0.22) * scale;
-        const sz = cz + Math.cos(ang) * t * 0.08 * scale;
-        addFruitPt(sx, sy, sz, 5, rng.between(0.78, 1.12), 0.3);
-      }
-    };
-
-    const placeFruit = (type, x, y, z, ang, scale) => {
-      if (type === 0) addBlueberryCluster(x, y, z, ang, scale);
-      else if (type === 1) addKiwiSlice(x, y, z, ang, scale);
-      else if (type === 2) addMangoWedge(x, y, z, ang, scale);
-      else addCherry(x, y, z, ang, scale);
-    };
-
-    for (const [count, y, r, scale, offset] of [
-      [18, 2.34, 3.58, 1.05, 0.12],
-      [14, 4.18, 2.50, 0.94, 0.25],
-      [10, 5.92, 1.38, 0.78, 0.18],
-      [12, 0.34, 4.68, 0.92, 0.08],
-    ]) {
-      for (let i = 0; i < count; i++) {
-        const ang = (i / count) * TAU + offset;
-        const type = count === 12 ? (i % 2 === 0 ? 0 : 3) : i % 4;
-        placeFruit(type, r * Math.cos(ang), y, r * Math.sin(ang), ang, scale);
-      }
-    }
-
-    // 4. 蛋糕顶部 3D 粒子年龄数字（若为空则改为高颜值生日蜡烛柱） (kind 15)
-    const { segments, totalLen, centers } = buildAgeSegments(this.ageText);
-    if (this.ageText && segments.length > 0) {
-      const ageCount = n(22000);
-      for (let i = 0; i < ageCount; i++) {
         const targetLen = rng.rand() * totalLen;
         let lo = 0;
         let hi = segments.length - 1;
@@ -1604,60 +1605,33 @@ export class TreeParticles {
         const cx = seg.x0 + (seg.x1 - seg.x0) * u;
         const cy = seg.y0 + (seg.y1 - seg.y0) * u;
         const angle = rng.between(0, TAU);
-        const radial = Math.sqrt(rng.rand()) * 0.185;
+        const thickness = opts.thickness ?? 0.064;
+        const radial = Math.sqrt(rng.rand()) * thickness;
         const x = cx + radial * Math.cos(angle);
         const y = cy + radial * Math.sin(angle);
-        const z = rng.between(-0.22, 0.22);
-        const rim = radial / 0.185;
-        add(x, y, z, 4, rng.between(0.75, 1.25), 1 - rim, rng.between(0.048, 0.095), 15);
+        const z = opts.zCenter + rng.between(-0.06, 0.06);
+        const rim = radial / thickness;
+        add(x, y, z, role, rng.between(0.72, 1.12), 1 - rim, rng.between(0.038, 0.076), 15);
       }
-    } else {
-      for (let i = 0; i < n(8000); i++) {
-        const h = rng.rand();
-        const y = 5.94 + h * 2.16;
-        const a = rng.between(0, TAU);
-        const r = rng.between(0.06, 0.18);
-        const stripe = 0.5 + 0.5 * Math.sin(h * 22.0 + a * 2.0);
-        add(r * Math.cos(a), y, r * Math.sin(a), 4, rng.between(0.72, 1.18), stripe, rng.between(0.048, 0.092), 15);
-      }
-    }
+    };
+    const yearNum = Number(this.ageText);
+    const prevYear = this.ageText && Number.isFinite(yearNum) && yearNum > 1 ? String(yearNum - 1) : '';
+    addYearParticles(prevYear, { baseY: 7.56, zCenter: 0.36, digitH: 1.15, digitW: 0.58, gap: 0.14, thickness: 0.062 }, 2, 12000);
+    addYearParticles(this.ageText, { baseY: 1.67, zCenter: 0.56, digitH: 1.28, digitW: 0.64, gap: 0.16, thickness: 0.066 }, 4, 18500);
 
-    // 5. 每个年龄数字顶部的独立跳动蜡烛火苗与烛芯 (kind 16)
-    const flameBases = centers.length ? centers : [{ x: 0, topY: 8.10 }];
-    const perFlameCount = n(Math.round(1650 / Math.max(1, flameBases.length * 0.75)));
-    for (const base of flameBases) {
-      for (let i = 0; i < n(80); i++) {
-        const y = rng.between(base.topY - 0.02, base.topY + 0.10);
-        const r = rng.between(0, 0.026);
-        const a = rng.between(0, TAU);
-        add(base.x + r * Math.cos(a), y, r * Math.sin(a), 0, 0.22, 0, rng.between(0.036, 0.055), 16);
-      }
-      for (let i = 0; i < perFlameCount; i++) {
-        const h = rng.rand();
-        const y = base.topY + 0.08 + h * 0.90;
-        const profile = Math.pow(Math.sin(Math.pow(h, 0.52) * Math.PI), 1.35);
-        const maxR = Math.max(0.006, 0.14 * profile);
-        const r = maxR * Math.sqrt(rng.rand());
-        const a = rng.between(0, TAU);
-        const coreness = clamp(1 - r / maxR, 0, 1);
-        add(base.x + r * Math.cos(a), y, r * Math.sin(a), h, rng.between(0.72, 1.18), coreness, rng.between(0.042, 0.082), 16);
-      }
-    }
-
-    // 6. 蛋糕表面与外盘十字闪烁星芒 (kind 10)
-    for (let i = 0; i < n(160); i++) {
-      const tier = CAKE_TIERS[rng.int(CAKE_TIERS.length)];
+    // 9. 沙漏腰部与顶盖柔和星芒 (kind 10，弱化过亮十字耀斑)
+    for (let i = 0; i < n(65); i++) {
       const a = rng.between(0, TAU);
-      const r = tier.r * rng.between(0.88, 1.04);
-      const y = rng.between(tier.y0 + 0.08, tier.y1);
-      add(r * Math.cos(a), y, r * Math.sin(a), tier.role, 1.35, 0.35, rng.between(0.32, 0.58), 10, rng.between(0.2, 1.3));
+      const y = rng.between(0.72, 9.51);
+      const r = hourglassRadius(y) + rng.between(0.10, 0.85);
+      add(r * Math.cos(a), y, r * Math.sin(a), rng.pick([0, 1, 2, 4]), 0.85, 0.36, rng.between(0.16, 0.30), 10, rng.between(0.2, 1.3));
     }
 
-    for (let i = 0; i < n(110); i++) {
+    for (let i = 0; i < n(40); i++) {
       const r = rng.between(5.4, 15.0);
       const a = rng.between(0, TAU);
       const role = rng.pick([4, 0, 1, 3]);
-      add(r * Math.cos(a), rng.between(0.05, 0.18), r * Math.sin(a), role, 1.15, 0.2, rng.between(0.24, 0.46), 10, rng.between(0.2, 1.2));
+      add(r * Math.cos(a), rng.between(0.05, 0.18), r * Math.sin(a), role, 0.78, 0.2, rng.between(0.15, 0.28), 10, rng.between(0.2, 1.2));
     }
 
     // 7. 遥远背景星辰 (kind 4)
@@ -1675,7 +1649,7 @@ export class TreeParticles {
       );
     }
 
-    // 8. 飘落星尘 (kind 5) 与前景柔焦光斑 (kind 12)
+    // 8. 飘落星尘 (kind 5，移除大面积柔焦光斑杂光)
     for (let i = 0; i < n(3200); i++) {
       const role = rng.pick([0, 2, 1, 3, 4]);
       add(
@@ -1688,21 +1662,6 @@ export class TreeParticles {
         rng.between(0.1125, 0.275),
         5,
         rng.between(0.45, 1.15)
-      );
-    }
-
-    for (let i = 0; i < n(65); i++) {
-      const role = rng.pick([0, 2, 1, 3, 4]);
-      add(
-        rng.between(-16, 16),
-        rng.between(-3, 20),
-        rng.between(-10, 12),
-        role,
-        0.26,
-        0.15,
-        rng.between(0.5, 1.12),
-        12,
-        rng.between(0.35, 0.85)
       );
     }
 
@@ -1736,7 +1695,13 @@ export class TreeParticles {
     this.uniforms.u_treeVisible.value = visible;
     this.starPoints.visible = visible;
     this.starDepthPoints.visible = visible;
+    this.hourglassDepthMesh.visible = Boolean(visible)
+      && this.uniforms.u_scatter.value < 0.18
+      && this.uniforms.u_intro.value > 0.35;
     this.scatterOrnamentsUniforms.u_treeVisible.value = visible;
+    this.scatterOrnamentsPoints.visible = Boolean(visible)
+      && this.uniforms.u_scatter.value > 0.10
+      && this.uniforms.u_intro.value > 0.70;
   }
 
   update(dt, elapsed, pixelScale, scatterFactor, introProgress = 1, countdown = -1, countdownRestore = 0) {
@@ -1746,6 +1711,12 @@ export class TreeParticles {
     this.uniforms.u_intro.value = introProgress;
     this.uniforms.u_countdown.value = countdown;
     this.uniforms.u_countdownRestore.value = countdownRestore;
+    this.hourglassDepthMesh.visible = Boolean(this.uniforms.u_treeVisible.value)
+      && scatterFactor < 0.18
+      && introProgress > 0.35;
+    this.scatterOrnamentsPoints.visible = Boolean(this.uniforms.u_treeVisible.value)
+      && scatterFactor > 0.10
+      && introProgress > 0.70;
 
     this.starUniforms.u_time.value = elapsed;
     this.starUniforms.u_pixelScale.value = pixelScale;
@@ -1823,6 +1794,16 @@ export class TreeParticles {
     return inside ? depth : Infinity;
   }
 
+  hourglassDepthAtNDC(camera, ndcX, ndcY) {
+    if (!this.hourglassDepthMesh?.visible || !camera) return Infinity;
+    camera.updateMatrixWorld();
+    this._hourglassRaycaster.setFromCamera(this._hourglassNdc.set(ndcX, ndcY), camera);
+    const hits = this._hourglassRaycaster.intersectObject(this.hourglassDepthMesh, false);
+    if (!hits.length) return Infinity;
+    const depth = -this._hourglassHitVec.copy(hits[0].point).applyMatrix4(camera.matrixWorldInverse).z;
+    return depth > camera.near && depth < camera.far ? depth : Infinity;
+  }
+
   dispose() {
     this.uniforms.u_digits.value?.dispose();
     this.geometry.dispose();
@@ -1830,6 +1811,8 @@ export class TreeParticles {
     this.starGeometry.dispose();
     this.starMaterial.dispose();
     this.starDepthPoints.material.dispose();
+    this.hourglassDepthGeometry.dispose();
+    this.hourglassDepthMaterial.dispose();
     this.bigSnowGeometry.dispose();
     this.bigSnowMaterial.dispose();
     this.scatterOrnamentsGeometry.dispose();

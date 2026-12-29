@@ -3,9 +3,10 @@ import test from 'node:test';
 import * as THREE from 'three';
 import { Experience } from '../src/scene/Experience.js';
 import { PhotoWall } from '../src/scene/PhotoWall.js';
+import { computeOrbitPosition, orbitSpeedForTier, trackCountForPhotos } from '../src/scene/RibbonMesh.js';
 import { sampleFireworkImage } from '../src/scene/PhotoFireworks.js';
 import { HandController } from '../src/interaction/HandController.js';
-import { TreeParticles } from '../src/scene/TreeParticles.js';
+import { TreeParticles, hourglassRadius } from '../src/scene/TreeParticles.js';
 import { THEMES } from '../src/config/themes.js';
 
 function gallery() {
@@ -30,14 +31,14 @@ globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
 globalThis.Image = class {};
 
 test('a completed fireworks show scatters the scene while a cancelled or failed show keeps its mode', async (t) => {
-  let finishPlain;
+  let finishFinale;
   const events = [];
   const experience = Object.assign(Object.create(Experience.prototype), {
     mode: 'TREE',
     scatterFactor: 0,
     targetTheme: THEMES.pinkGold,
     onPhotoFireworksChange(playing, failed) { events.push([playing, failed]); },
-    playFireworksWithoutPhotos(complete) { finishPlain = complete; },
+    playFireworkFinale(complete) { finishFinale = complete; },
     onFocusChange() {}, onReticleUpdate() {}, _emitStatus() {},
   });
   experience._initScene();
@@ -51,14 +52,14 @@ test('a completed fireworks show scatters the scene while a cancelled or failed 
 
   show.start([]);
   show.update(0.1, true, 390, 844);
-  finishPlain();
+  finishFinale();
   assert.equal(experience.mode, 'SCATTER');
 
   experience.setMode('TREE');
   show.start([]);
   show.update(0.1, true, 390, 844);
   show.stop();
-  finishPlain();
+  finishFinale();
   assert.equal(experience.mode, 'TREE');
 
   show.decode = async (photo) => {
@@ -69,8 +70,10 @@ test('a completed fireworks show scatters the scene while a cancelled or failed 
   await new Promise(resolve => setImmediate(resolve));
   show.update(5, true, 390, 844);
   await new Promise(resolve => setImmediate(resolve));
+  assert.equal(show.playing, false);
+  assert.equal(show.showingPhotos, false);
   assert.equal(experience.mode, 'SCATTER');
-  assert.equal(experience.scatterFactor, 1);
+  assert.equal(experience.scatterFactor, 0, 'the visible tree begins its transition without a jump');
   assert.deepEqual(events.at(-1), [false, false]);
 
   experience.setMode('TREE');
@@ -386,7 +389,7 @@ test('HandController treats a balled fist as cake aggregation even when thumb to
   hand._processLandmarks(fistLandmarks(), 1000);
   hand._processLandmarks(fistLandmarks(), 1250);
 
-  assert.equal(labels.at(-1), '握拳 · 聚合成蛋糕');
+  assert.equal(labels.at(-1), '握拳 · 聚合成沙漏');
   assert.deepEqual(modes, ['TREE']);
   assert.equal(grabs, 0);
   assert.equal(hand.handState.aimFrozen, false);
@@ -468,4 +471,146 @@ test('hand rotation moves smoothly across frames only when the hand moves and st
   hand.x = -0.6;
   experience.applyHandInput(hand, 1 / 60);
   assert.equal(experience.targetYaw, stoppedYaw);
+});
+
+test('PhotoWall orbits demo memory cards in hourglass mode and swaps them when user uploads a real photo', () => {
+  const { wall, camera } = gallery();
+  wall.clear();
+  wall.seedDefaultMemoryPhotos();
+  assert.equal(wall.items.length, 6);
+  assert.equal(wall.getUserItems().length, 0);
+
+  for (let i = 0; i < 40; i++) {
+    wall.update(0.05, 1.0 + i * 0.05, camera, 'TREE', null, 0, 1);
+  }
+  assert.equal(wall.shouldRender(), true);
+  assert.ok(
+    wall.items.every((it) => it.currentOpacity > 0.45 && it.currentOpacity < 0.80),
+    'orbiting photos should be clear yet gently translucent in hourglass mode'
+  );
+  // All 4 varied silhouettes should be assigned across the 6 demo cards with mirrored back UVs
+  assert.deepEqual(
+    wall.items.slice(0, 4).map((it) => it.shapeKind),
+    ['circle', 'heart', 'star', 'roundedRect']
+  );
+  for (const item of wall.items.slice(0, 4)) {
+    const fUv = item.photoMesh.geometry.getAttribute('uv');
+    const bUv = item.back.geometry.getAttribute('uv');
+    for (let k = 0; k < fUv.count; k++) {
+      assert.ok(Math.abs(fUv.getX(k) + bUv.getX(k) - 1) < 1e-6);
+    }
+  }
+
+  const firstPos = wall.items[0].cardGroup.position.clone();
+  for (let i = 0; i < 20; i++) {
+    wall.update(0.05, 3.0 + i * 0.05, camera, 'TREE', null, 0, 1);
+  }
+  assert.ok(wall.items[0].cardGroup.position.distanceTo(firstPos) > 0.15, 'photos should orbit smoothly around the hourglass');
+  assert.ok(
+    wall.items[0].cardGroup.scale.x > 0.80 && wall.items[0].cardGroup.scale.x < 1.05,
+    `orbiting photo scale should be 85% of previous, got ${wall.items[0].cardGroup.scale.x}`
+  );
+
+  // Photos lock strictly onto computeOrbitPosition with no random vertical drift
+  const expectedPos = new THREE.Vector3();
+  const sampleItem = wall.items[0];
+  const sampleElapsed = 5.0;
+  computeOrbitPosition(sampleItem.orbitR, sampleItem.orbitAngle + sampleElapsed * orbitSpeedForTier(sampleItem.orbitTier), expectedPos);
+  for (let i = 0; i < 60; i++) {
+    wall.update(0.05, sampleElapsed, camera, 'TREE', null, 0, 1);
+  }
+  assert.ok(sampleItem.cardGroup.position.distanceTo(expectedPos) < 0.02, 'photo must stay strictly on its orbital track');
+
+  // Dynamic track count: max 8 photos per track
+  assert.equal(trackCountForPhotos(0), 0);
+  assert.equal(trackCountForPhotos(6), 1);
+  assert.equal(trackCountForPhotos(8), 1);
+  assert.equal(trackCountForPhotos(9), 2);
+  assert.equal(trackCountForPhotos(16), 2);
+  assert.equal(trackCountForPhotos(17), 3);
+  assert.equal(wall.getTrackCount(), 1, '6 demo cards should use exactly 1 track');
+
+  // Countdown hides orbiting photos cleanly
+  for (let i = 0; i < 20; i++) {
+    wall.update(0.05, sampleElapsed, camera, 'TREE', null, 0, 1, null, true);
+  }
+  assert.equal(wall.shouldRender(), false, 'photos must be hidden during countdown');
+
+  wall.addPhoto({ id: 'user-1', dataUrl: 'data:image/png;base64,AA==' });
+  assert.equal(wall.items.length, 1);
+  assert.equal(wall.getUserItems().length, 1);
+  assert.equal(wall.items[0].id, 'user-1');
+
+  wall.dispose();
+});
+
+test('PhotoWall hides completely with zero photos and locks new photos directly onto the orbital track from frame 1', () => {
+  const { wall, camera } = gallery();
+  wall.clear();
+  assert.equal(wall.items.length, 0);
+  assert.equal(wall.getTrackCount(), 0);
+  assert.equal(wall.shouldRender(), false);
+  assert.equal(wall.group.visible, false);
+
+  wall.addPhoto({ id: 'u1', dataUrl: 'data:image/png;base64,AA==' });
+  const item = wall.items[0];
+  const expectedPartial = new THREE.Vector3();
+  const partialIntro = 0.78;
+  const tSmooth = Math.max(0, Math.min(1, (partialIntro - 0.28) / (0.84 - 0.28)));
+  const unfurl = 0.32 + 0.68 * (tSmooth * tSmooth * (3 - 2 * tSmooth));
+  computeOrbitPosition(item.orbitR * unfurl, item.orbitAngle + 2.0 * orbitSpeedForTier(item.orbitTier), expectedPartial);
+
+  wall.update(0.016, 2.0, camera, 'TREE', null, 0, partialIntro);
+  assert.ok(
+    item.cardGroup.position.distanceTo(expectedPartial) < 0.001,
+    `expected immediate partial-intro track lock, dist=${item.cardGroup.position.distanceTo(expectedPartial)}`
+  );
+
+  const expectedFull = new THREE.Vector3();
+  computeOrbitPosition(item.orbitR, item.orbitAngle + 2.05 * orbitSpeedForTier(item.orbitTier), expectedFull);
+  wall.update(0.016, 2.05, camera, 'TREE', null, 0, 1.0);
+  assert.ok(
+    item.cardGroup.position.distanceTo(expectedFull) < 0.001,
+    `expected exact full-intro track lock, dist=${item.cardGroup.position.distanceTo(expectedFull)}`
+  );
+
+  wall.dispose();
+});
+
+test('Time hourglass renders both 2026 and 2027 chambers and keeps particle count stable across year edits', () => {
+  const tree = new TreeParticles(THEMES.classicEmerald);
+  const count2027 = tree.rebuild(0.16, 1.24);
+  assert.ok(count2027 > 15000);
+  const positions = tree.geometry.getAttribute('position');
+  const kinds = tree.geometry.getAttribute('aKind');
+  const specs = tree.geometry.getAttribute('aColorSpec');
+  const hourglassR = hourglassRadius;
+  let upperYearPts = 0;
+  let lowerYearPts = 0;
+  let fallingSandPts = 0;
+  for (let i = 0; i < kinds.count; i++) {
+    const k = Math.round(kinds.getX(i));
+    if (k === 15) {
+      const px = positions.getX(i);
+      const py = positions.getY(i);
+      const pz = positions.getZ(i);
+      const r3d = Math.hypot(px, pz);
+      const maxR = hourglassR(py);
+      assert.ok(r3d < maxR, `year particle at y=${py.toFixed(2)} protrudes outside hourglass (${r3d.toFixed(2)} >= ${maxR.toFixed(2)})`);
+      if (specs.getX(i) < 3) upperYearPts++;
+      else lowerYearPts++;
+    } else if (k === 16) {
+      fallingSandPts++;
+    }
+  }
+  assert.ok(upperYearPts > 500, `expected upper 2026 particles, got ${upperYearPts}`);
+  assert.ok(lowerYearPts > 500, `expected lower 2027 particles, got ${lowerYearPts}`);
+  assert.ok(fallingSandPts > 200, `expected falling sand stream particles, got ${fallingSandPts}`);
+  assert.ok(tree.hourglassDepthMesh, 'expected hourglass depth-only occluder mesh');
+  assert.equal(tree.hourglassDepthMesh.material.colorWrite, false);
+  assert.equal(tree.hourglassDepthMesh.material.depthWrite, true);
+
+  tree.setAge('2028年');
+  assert.equal(tree.particleCount, count2027);
+  tree.dispose();
 });

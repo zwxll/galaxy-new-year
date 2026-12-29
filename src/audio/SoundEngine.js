@@ -562,8 +562,34 @@ export class SoundEngine {
 
   playCountdownTick(step) {
     if (!this.enabled || this.suspendedByPage || !this.ctx || this.ctx.state !== 'running') return;
-    const freq = step === 3 ? 523.25 : step === 2 ? 587.33 : step === 1 ? 659.25 : 0;
-    if (freq) this.playBellNote(freq, 0.38, 0.13, 0, this.sfxGain);
+    const freq = step === 3 ? 523.25 : step === 2 ? 659.25 : step === 1 ? 783.99 : 0;
+    if (!freq) return;
+    this.playBellNote(freq, 0.45, 0.14, 0, this.sfxGain);
+    this.playBellNote(freq * 2, 0.30, 0.06, 0.02, this.sfxGain);
+  }
+
+  playOpeningImpact() {
+    if (!this.enabled || this.suspendedByPage || !this.ctx || this.ctx.state !== 'running' || !this.sfxGain) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(165, now);
+    osc.frequency.exponentialRampToValueAtTime(42, now + 0.55);
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.24, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + 0.62);
+
+    osc.connect(g);
+    g.connect(this.sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.66);
+
+    [523.25, 659.25, 783.99, 987.77, 1174.66].forEach((f, idx) => {
+      this.playBellNote(f, 0.85, 0.09, idx * 0.045, this.sfxGain, (idx - 2) * 0.22);
+    });
   }
 
   playSpark(pan = 0) {

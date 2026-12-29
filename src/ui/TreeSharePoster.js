@@ -20,14 +20,14 @@ function rgbCss(rgb, boost = 1, alpha = 1) {
 }
 
 /**
- * 合成 1080×1440 星河生日蛋糕分享海报（上方展示生日蛋糕与分享者署名，下方展示微信扫码二维码）。
+ * 合成 1080×1440 星河新年星树分享海报（上方展示星辰花树与分享者署名，下方展示微信扫码二维码）。
  */
 export async function renderTreeSharePoster({
   treeCanvas,
-  greeting = 'Happy Birthday',
+  greeting = 'Happy New Year',
   blessing = { to: '', lines: [] },
   sharerName = '',
-  themeId = 'pinkGold',
+  themeId = 'classicEmerald',
   photoCount = 0,
   shareUrl,
 }) {
@@ -36,11 +36,11 @@ export async function renderTreeSharePoster({
     await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 2000))]).catch(() => {});
   }
 
-  const theme = THEMES[themeId] || THEMES.pinkGold;
+  const theme = THEMES[themeId] || THEMES.classicEmerald;
   const accent = theme.accent || '#f9b8cf';
   const textColor = theme.textColor || '#fdebf3';
   const cleanSharer = String(sharerName || '').trim();
-  const cleanGreeting = String(greeting || '').trim() || 'Happy Birthday';
+  const cleanGreeting = String(greeting || '').trim() || 'Happy New Year';
 
   const W = 1080;
   const H = 1440;
@@ -88,7 +88,7 @@ export async function renderTreeSharePoster({
   ctx.stroke();
   ctx.globalAlpha = 1;
 
-  // 2. 上方圣诞树展示主卡片
+  // 2. 上方时间沙漏展示主卡片
   const cardX = 68;
   const cardY = 68;
   const cardW = W - 136;
@@ -130,7 +130,7 @@ export async function renderTreeSharePoster({
   ctx.textAlign = 'center';
   ctx.fillStyle = accent;
   ctx.font = '600 21px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif';
-  ctx.fillText('✦  GALAXY BIRTHDAY CAKE  ✦', W / 2, cardY + 44);
+  ctx.fillText('✦  HAPPY NEW YEAR  ✦', W / 2, cardY + 44);
 
   ctx.save();
   ctx.shadowColor = accent;
@@ -141,8 +141,8 @@ export async function renderTreeSharePoster({
   ctx.restore();
 
   const toText = String(blessing?.to || '').trim();
-  const ageText = String(blessing?.age || '').replace(/\D+/g, '').slice(0, 3);
-  const subTitle = [toText, ageText ? `${ageText}岁生日快乐` : ''].filter(Boolean).join(' · ');
+  const ageText = String(blessing?.age || '').replace(/\D+/g, '').slice(0, 4);
+  const subTitle = [toText, ageText ? `${ageText} 新年快乐` : ''].filter(Boolean).join(' · ');
   if (subTitle) {
     ctx.save();
     ctx.shadowColor = accent;
@@ -178,7 +178,7 @@ export async function renderTreeSharePoster({
   ctx.fillStyle = '#fff6ee';
   ctx.font = '600 32px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif';
   ctx.fillText(
-    cleanSharer ? `查收「${cleanSharer}」的生日蛋糕` : '点亮专属星河生日蛋糕',
+    cleanSharer ? `查收「${cleanSharer}」的时间沙漏` : '点亮专属星河时间沙漏',
     396,
     1218,
     W - 456
@@ -187,7 +187,7 @@ export async function renderTreeSharePoster({
   ctx.fillStyle = 'rgba(246, 232, 218, 0.78)';
   ctx.font = '24px system-ui, "PingFang SC", "Microsoft YaHei", sans-serif';
   ctx.fillText(
-    photoCount > 0 ? '旋转赏蛋糕 · 星云看照片 · 读生日祝福' : '旋转赏蛋糕 · 赏星河粒子 · 读生日祝福',
+    photoCount > 0 ? '环绕看照片 · 星云散开 · 读新年祝福' : '赏时间沙漏 · 星河倒计时 · 读新年祝福',
     396,
     1276,
     W - 456

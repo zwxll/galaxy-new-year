@@ -119,9 +119,9 @@ test('BIRTHDAY_TRACKS defines 3 switchable birthday tracks with aligned 8-step b
       [235, true],
     ]
   );
-  assert.match(BIRTHDAY_TRACKS[0].name, /Happy Birthday Music Box/);
-  assert.match(BIRTHDAY_TRACKS[1].name, /Happy Birthday Starlight/);
-  assert.match(BIRTHDAY_TRACKS[2].name, /Birthday Celebration Swing/);
+  assert.match(BIRTHDAY_TRACKS[0].name, /Happy New Year Music Box/);
+  assert.match(BIRTHDAY_TRACKS[1].name, /Auld Lang Syne Starlight/);
+  assert.match(BIRTHDAY_TRACKS[2].name, /Spring Celebration Chime/);
 
   for (const track of BIRTHDAY_TRACKS) {
     assert.equal(track.melody.length % 8, 0);
@@ -147,15 +147,17 @@ test('SoundEngine schedules Happy Birthday melody, warm pad + bass, shaker on sw
   assert.equal(engine.isPlaying, true);
   assert.equal(engine.currentTrack.tempoMs, 260);
 
-  // Step 0 of Happy Birthday Music Box: melody note G4 (2 osc) + warm pad (3 triangle osc) + bass (2 osc) = 7 osc
+  // Step 0 of Happy New Year Music Box: melody note C5 (2 osc) + warm pad (3 triangle osc) + bass (2 osc) = 7 osc
   assert.equal(log.oscillators.length, 7);
   assert.equal(log.buffersStarted, 0);
 
-  // Advance to step 1 (second G4 note -> +2 osc)
+  // Advance to step 1 (rest) and step 2 (second C5 note -> +2 osc)
+  t.mock.timers.tick(260);
+  assert.equal(log.oscillators.length, 7);
   t.mock.timers.tick(260);
   assert.equal(log.oscillators.length, 9);
 
-  // Switch to Happy Birthday Starlight (340ms, sleighBell: false)
+  // Switch to Auld Lang Syne Starlight (340ms, sleighBell: false)
   const track2 = await engine.nextTrack();
   assert.equal(track2.tempoMs, 340);
   assert.equal(track2.sleighBell, false);
@@ -163,7 +165,7 @@ test('SoundEngine schedules Happy Birthday melody, warm pad + bass, shaker on sw
   t.mock.timers.tick(680);
   assert.equal(log.buffersStarted, bufBeforeTrack2);
 
-  // Switch to Birthday Celebration Swing (235ms, sleighBell: true)
+  // Switch to Spring Celebration Chime (235ms, sleighBell: true)
   const track3 = await engine.nextTrack();
   assert.equal(track3.tempoMs, 235);
   assert.equal(track3.sleighBell, true);
@@ -226,6 +228,7 @@ test('SoundEngine defaults to enabled and unified toggle controls both music and
     engine.playSfx(type);
   }
   engine.playCountdownTick(3);
+  engine.playOpeningImpact();
   engine.playSpark();
   assert.equal(log.oscillators.length, countMuted);
 
@@ -234,6 +237,9 @@ test('SoundEngine defaults to enabled and unified toggle controls both music and
   assert.equal(afterUnmute, true);
   assert.equal(engine.enabled, true);
   assert.equal(engine.isPlaying, true);
+  const countBeforeImpact = log.oscillators.length;
+  engine.playOpeningImpact();
+  assert.ok(log.oscillators.length > countBeforeImpact + 5);
   const countBeforeResumeFlip = log.oscillators.length;
   engine.playSfx('flip');
   assert.equal(log.oscillators.length - countBeforeResumeFlip, 4);
@@ -305,28 +311,43 @@ test('BlessingFinale emits launch, burst, and chime sound events in sync with fi
 
   const ctx = {
     createRadialGradient: () => ({ addColorStop: noop }),
-    measureText: () => ({ width: 30 }),
+    measureText: () => ({ width: 30, actualBoundingBoxAscent: 70, actualBoundingBoxDescent: 4 }),
     getImageData: () => ({ data: [] }),
     setTransform: noop, clearRect: noop, fillRect: noop, fillText: noop, strokeText: noop,
     beginPath: noop, moveTo: noop, lineTo: noop, stroke: noop, drawImage: noop,
   };
-  const canvas = { getContext: () => ctx, setAttribute: noop };
+  let label;
+  const canvas = { getContext: () => ctx, setAttribute: (name, text) => { label = text; } };
   globalThis.window = { innerWidth: 1280, innerHeight: 720, matchMedia: () => ({ matches: false }) };
   globalThis.document = { createElement: () => canvas };
 
   const events = [];
   const finale = new BlessingFinale(
     canvas,
-    () => ({ accent: '#ffd082', textColor: '#fff7e2' }),
     (type, detail) => events.push({ type, ...(detail || {}) })
   );
-  finale.play({ fireworkText: '生日快乐' }, noop);
+  finale.play({ sender: '全体网友', fireworkText: '万事胜意' }, noop);
+  assert.equal(label, '全体网友 · 万事胜意');
 
   for (let now = 0; frame && now <= 8000; now += 50) frame(now);
 
-  assert.equal(events.filter((e) => e.type === 'launch').length, 7);
-  assert.equal(events.filter((e) => e.type === 'burst').length, 7);
+  assert.equal(events.filter((e) => e.type === 'launch').length, 14);
+  assert.equal(events.filter((e) => e.type === 'burst').length, 14);
   assert.equal(events.filter((e) => e.type === 'chime').length, 1);
+  events.length = 0;
+  let completed = 0;
+  finale.play({}, () => completed++, { afterPhotos: true });
+  assert.equal(label, '2027 · 新年快乐');
+  for (let now = 0; frame && now <= 5500; now += 50) frame(now);
+  assert.deepEqual(events.map(e => e.type), ['launch', 'burst', 'chime']);
+  assert.equal(completed, 1);
+  assert.equal(canvas.hidden, true);
+  finale.play({ sender: '小星' }, noop);
+  assert.equal(label, '小星 · 新年快乐');
+  finale.play({ fireworkText: '万事胜意' }, noop);
+  assert.equal(label, '万事胜意');
+  finale.cancel();
+  assert.equal(canvas.hidden, true);
 });
 
 test('SoundEngine preloads real firework MP3 samples and plays stereo lift, burst, and delayed crackle', async (t) => {

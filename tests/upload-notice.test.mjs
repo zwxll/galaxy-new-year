@@ -115,10 +115,10 @@ test('README.md references all preview and Alipay QR images and every asset exis
   assert.match(readme, /制作不易，你的支持是我最大的动力，您可以稍微支持一下我的作品，感谢使用/);
 
   const assets = [
-    'docs/images/preview-cake-blessing.jpg',
-    'docs/images/preview-cake-firework-text.jpg',
+    'docs/images/preview-hourglass-main.jpg',
+    'docs/images/preview-hourglass-detail.jpg',
+    'docs/images/preview-firework-blessing.jpg',
     'docs/images/preview-nebula-gallery.jpg',
-    'docs/images/preview-photo-focus.jpg',
     'docs/images/support-alipay-qr.jpg',
   ];
   for (const rel of assets) {

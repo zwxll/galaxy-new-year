@@ -11,18 +11,17 @@ import {
   exitFullscreen,
 } from './MobileLandscape.js';
 
-const GREETING_STORAGE_KEY = 'galaxy_cake_greeting';
-const BLESSING_STORAGE_KEY = 'galaxy_cake_blessing';
-const DEFAULT_GREETING = 'Happy Birthday';
+const GREETING_STORAGE_KEY = 'galaxy_newyear_greeting';
+const BLESSING_STORAGE_KEY = 'galaxy_newyear_blessing';
+const DEFAULT_GREETING = 'Happy New Year';
 
 const DEFAULT_BLESSING = {
   to: 'TO: 亲爱的你',
-  age: '18',
+  age: '2027',
   lines: [
-    '生日快乐！',
-    '愿这一岁，爱与好运同在，',
-    '星河长明，温柔与惊喜如约而至，',
-    '岁岁欢愉，万事胜意。',
+    '让时间沉淀过往，让星光照亮新年，',
+    '愿流沙载走旧岁尘埃，留住满心欢喜，',
+    '2027 岁岁常欢愉，万事皆胜意。',
   ],
 };
 
@@ -88,10 +87,9 @@ export class Controls {
     this.poetryRunId = 0;
     this.finale = new BlessingFinale(
       document.getElementById('blessing-finale'),
-      () => this.experience.targetTheme,
-      (type, detail) => this.sound?.playFireworkEvent(type, detail)
+      (type, detail) => this.sound?.playFireworkEvent(type, detail),
+      (active) => this.experience.setFinaleActive?.(active)
     );
-    this.plainFireworksActive = false;
     this._fontPreloadKey = '';
     this._fontPreloadPromise = null;
 
@@ -108,11 +106,15 @@ export class Controls {
 
     this.blessing = sharedTree ? sharedTree.blessing : this._loadBlessing();
     this.experience.setAge?.(this.blessing?.age ?? '');
+    this.experience.setScatterBlessingLines?.(this.blessing?.lines || []);
     this._preloadBlessingFonts(this.blessing);
 
     this.themeButtons = new Map();
     this.editingGreeting = false;
-    this.savedGreeting = (sharedTree ? sharedTree.greeting : localStorage.getItem(GREETING_STORAGE_KEY)) || DEFAULT_GREETING;
+    const storedGreeting = sharedTree ? sharedTree.greeting : localStorage.getItem(GREETING_STORAGE_KEY);
+    this.savedGreeting = (!sharedTree && storedGreeting === 'Happy New Year 2027')
+      ? DEFAULT_GREETING
+      : (storedGreeting || DEFAULT_GREETING);
 
     this._initGreeting();
     this._initThemeDots();
@@ -136,8 +138,10 @@ export class Controls {
       const makeTree = document.getElementById('make-own-tree');
       makeTree.href = treeShareUrl();
       makeTree.classList.remove('hidden');
-      for (const photo of sharedTree.photos) {
-        this.experience.photoWall.addPhoto({ id: photo.id, dataUrl: photo.url });
+      if (sharedTree.photos.length) {
+        for (const photo of sharedTree.photos) {
+          this.experience.photoWall.addPhoto({ id: photo.id, dataUrl: photo.url });
+        }
       }
       this.refreshPhotoUI();
       this.experience.photoFireworks?.preload?.(
@@ -150,7 +154,7 @@ export class Controls {
         greeting: this.savedGreeting,
         blessing: this.blessing,
         themeId: this.experience.themeId,
-        photos: this.experience.photoWall.items.map((photo) => photo.dataUrl),
+        photos: this.experience.photoWall.getUserItems().map((photo) => photo.dataUrl),
         captureTree: () => this.experience.captureTreePosterFrame(),
       }));
     }
@@ -171,7 +175,7 @@ export class Controls {
           return {
             to,
             age: typeof parsed?.age === 'string'
-              ? parsed.age.replace(/\D+/g, '').slice(0, 3)
+              ? parsed.age.replace(/\D+/g, '').slice(0, 4)
               : DEFAULT_BLESSING.age,
             lines,
             sender: typeof parsed.sender === 'string' ? parsed.sender : '',
@@ -217,8 +221,8 @@ export class Controls {
   }
 
   _getBlessingChars(blessing = this.blessing) {
-    const ageLine = blessing?.age ? `${blessing.age}岁生日快乐` : '';
-    const text = [blessing?.to, ageLine, ...(blessing?.lines || []), blessing?.sender, blessing?.fireworkText || '生日快乐']
+    const ageLine = blessing?.age ? `${blessing.age}新年快乐` : '';
+    const text = [blessing?.to, ageLine, ...(blessing?.lines || []), blessing?.sender, blessing?.fireworkText || '新年快乐']
       .join('').replace(/\s+/g, '');
     return Array.from(new Set(text));
   }
@@ -283,8 +287,8 @@ export class Controls {
   }
 
   cancelIntroPoetry() {
-    if (!this.plainFireworksActive) this.finale.cancel();
     if (!this.experience.fireworkCountdown) this.experience.cancelCountdown();
+    if (!this.experience.photoFireworks?.playing) this.finale?.cancel?.();
     this._clearIntroPoetry();
     this._setOpeningPlaying(false);
   }
@@ -367,9 +371,9 @@ export class Controls {
       t += 160;
     }
 
-    const cleanAge = String(this.blessing.age ?? '').replace(/\D+/g, '').slice(0, 3);
+    const cleanAge = String(this.blessing.age ?? '').replace(/\D+/g, '').slice(0, 4);
     if (this.poetryAgeEl && cleanAge) {
-      const ageChars = Array.from(`✦ ${cleanAge} 岁生日快乐 ✦`);
+      const ageChars = Array.from(`✦ ${cleanAge} 新年快乐 ✦`);
       ageChars.forEach((_, i) => {
         schedule(() => {
           this.poetryAgeEl.textContent = ageChars.slice(0, i + 1).join('');
@@ -413,13 +417,22 @@ export class Controls {
           const finaleRunId = this.poetryRunId;
           await this.storedPhotosReady;
           if (finaleRunId !== this.poetryRunId) return;
-          if (this.experience.mode !== 'TREE' || !this.experience.photoWall.items.some(photo => photo.dataUrl)) {
+          const userPhotos = this.experience.photoWall.getUserItems
+            ? this.experience.photoWall.getUserItems()
+            : this.experience.photoWall.items.filter((photo) => !photo.isDemo);
+          if (this.experience.mode !== 'TREE' || !userPhotos.some(photo => photo.dataUrl)) {
             this._setOpeningPlaying(false);
             return;
           }
         }
+        if (this.experience.mode !== 'TREE') {
+          this._setOpeningPlaying(false);
+          return;
+        }
+        const preludeRunId = this.poetryRunId;
         this.finale.play(this.blessing, () => {
-          if (this.experience.mode === 'TREE') this.experience.startPhotoFireworks();
+          if (preludeRunId !== this.poetryRunId) return;
+          if (this.experience.mode === 'TREE') this.experience.startPhotoFireworks({ skipEmptyFinale: true });
           this._setOpeningPlaying(false);
         });
       }, 3000);
@@ -465,7 +478,7 @@ export class Controls {
           : '单指旋转 · 双指缩放 · 点击撒星光 · 点击文字改祝福';
       } else {
         this.hintEl.textContent =
-          '拖拽旋转 · 滚轮缩放 · 点击撒星光/照片 · G 抓照片 · Space 暂停 · X 星云';
+          '拖拽旋转 · 滚轮缩放 · 点击照片/撒星光 · G 抓照片 · Space 暂停 · X 星云';
       }
     };
     this._updateHintText();
@@ -487,7 +500,7 @@ export class Controls {
 
   showAutoplayPrompt() {
     if (!this.sound?.enabled || this.sound?.isPlaying) return;
-    this._showToast('轻点任意位置开启《生日快乐》音乐', 4800, { autoplay: true });
+    this._showToast('轻点任意位置开启新年音乐', 4800, { autoplay: true });
   }
 
   _clearAutoplayPrompt() {
@@ -536,12 +549,12 @@ export class Controls {
     if (hideGreeting && this.openingPlaying) {
       this.cancelIntroPoetry();
     }
-    this.modeLabel.textContent = isScatter ? '聚合成蛋糕' : '星云散开';
+    this.modeLabel.textContent = isScatter ? '聚合成沙漏' : '星云散开';
     this.btnMode.classList.toggle('active', hideGreeting);
   }
 
   _syncGreetingVisibility() {
-    const hidden = this.experience.mode !== 'TREE' || this.experience.photoFireworks.hasPhotos;
+    const hidden = this.experience.mode !== 'TREE' || this.experience.photoFireworks.showingPhotos;
     if (hidden && this.editingGreeting) this._finishEditGreeting(true);
     this.greetingEl.inert = hidden;
     this.greetingEl.classList.toggle('greeting-hidden', hidden);
@@ -549,7 +562,7 @@ export class Controls {
 
   updateStatus({ count, ms, mode, theme, fps }) {
     const modeText =
-      mode === 'SCATTER' ? '星云态' : mode === 'FOCUS' ? '照片聚焦' : '生日蛋糕';
+      mode === 'SCATTER' ? '星云态' : mode === 'FOCUS' ? '聚焦预览' : '时间沙漏';
     const fpsPart = fps ? ` · ${fps} FPS` : '';
     const timePart = ms !== undefined ? ` · ${ms} ms` : '';
     this.statusEl.textContent = `${count.toLocaleString()} 粒子 · ${theme} · ${modeText}${fpsPart}${timePart}`;
@@ -592,23 +605,23 @@ export class Controls {
     this.btnPhotoFireworks.setAttribute('aria-pressed', String(playing));
     this.btnPhotoFireworks.textContent = playing ? '停止烟花' : '烟花秀';
     this._syncGreetingVisibility();
-    if (!playing && this.plainFireworksActive) {
-      this.plainFireworksActive = false;
-      this.finale.cancel();
-    }
+    if (!playing) this.finale.cancel();
     if (failed) {
       this.openPhotoModal();
       this._setPhotoModalStatus('这些照片暂时无法读取，烟花秀没有播放。');
     }
   }
 
-  playFireworksWithoutPhotos(complete) {
-    this.plainFireworksActive = true;
-    this.finale.play(this.blessing, complete, { standalone: true });
+  playFireworkFinale(complete) {
+    this._syncGreetingVisibility();
+    this.finale.play(this.blessing, complete, { afterPhotos: false });
   }
 
   async _loadStoredPhotos() {
-    if (!this.photoStore) return;
+    if (!this.photoStore) {
+      this.refreshPhotoUI();
+      return;
+    }
     await this.photoStore.init();
     const list = await this.photoStore.getAll();
     for (const item of list) {
@@ -628,7 +641,7 @@ export class Controls {
   }
 
   refreshPhotoUI() {
-    const items = this.experience.photoWall.items;
+    const items = this.experience.photoWall.getUserItems();
     const count = items.length;
     this.photoBadge.textContent = String(count);
     this.photoBadge.classList.toggle('hidden', count === 0);
@@ -924,7 +937,7 @@ export class Controls {
     this.btnBlessingSave?.addEventListener('click', () => {
       const to = this.inputBlessingTo.value.trim();
       const age = this.inputBlessingAge
-        ? this.inputBlessingAge.value.replace(/\D+/g, '').slice(0, 3)
+        ? this.inputBlessingAge.value.replace(/\D+/g, '').slice(0, 4)
         : (this.blessing.age ?? '');
       const lines = this.inputBlessingBody.value
         .split(/\r?\n/)
@@ -937,6 +950,7 @@ export class Controls {
         fireworkText: this.inputBlessingFirework.value.trim(),
       };
       this.experience.setAge?.(age);
+      this.experience.setScatterBlessingLines?.(this.blessing.lines);
       localStorage.setItem(BLESSING_STORAGE_KEY, JSON.stringify(this.blessing));
       this.closeBlessingModal();
       if (this.experience.mode !== 'TREE') this.experience.setMode('TREE');
@@ -952,7 +966,7 @@ export class Controls {
       const files = Array.from(e.target.files || []);
       e.target.value = '';
       if (!files.length) return;
-      const remaining = Math.max(0, MAX_SHARE_PHOTOS - this.experience.photoWall.items.length);
+      const remaining = Math.max(0, MAX_SHARE_PHOTOS - this.experience.photoWall.getUserItems().length);
       if (remaining <= 0) {
         this._setPhotoModalStatus(
           `每位用户最多上传 ${MAX_SHARE_PHOTOS} 张照片，请先删除部分照片后再上传。`
@@ -967,7 +981,7 @@ export class Controls {
       showUploadNotice(`正在上传照片 1 / ${accepted.length}…`);
       try {
         for (const [index, file] of accepted.entries()) {
-          if (this.experience.photoWall.items.length >= MAX_SHARE_PHOTOS) break;
+          if (this.experience.photoWall.getUserItems().length >= MAX_SHARE_PHOTOS) break;
           updateUploadNotice(`正在上传照片 ${index + 1} / ${accepted.length}…`);
           try {
             const normalized = await normalizeImageFile(file);
@@ -996,7 +1010,7 @@ export class Controls {
         hideUploadNotice();
         this.refreshPhotoUI();
         this.experience.photoFireworks?.preload?.(
-          this.experience.photoWall.items.map((item) => item.dataUrl).filter(Boolean),
+          this.experience.photoWall.getUserItems().map((item) => item.dataUrl).filter(Boolean),
           { mobile: this.experience.mobile }
         );
       }

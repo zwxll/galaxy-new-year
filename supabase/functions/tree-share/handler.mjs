@@ -135,7 +135,7 @@ export async function handleTreeShareAction(input, db, sourceHash = '') {
       .maybeSingle();
 
     if (error) throw new ShareError('分享服务暂时不可用', 503);
-    if (!data) throw new ShareError('这份星河生日蛋糕尚未分享或已失效', 404);
+    if (!data) throw new ShareError('这份星河分享尚未发布或已失效', 404);
 
     const snapshot = data.snapshot;
     const objects = snapshot?.objects || {};

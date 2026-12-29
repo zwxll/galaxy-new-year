@@ -113,7 +113,7 @@ body.landscape-rotated #scene {
   font-family: "Great Vibes", "Long Cang", "Snell Roundhand", "Apple Chancery", "Brush Script MT", "Segoe Script", Georgia, serif;
   font-style: normal;
   font-weight: 400;
-  font-size: clamp(34px, calc(4.6 * var(--view-w)), 68px);
+  font-size: clamp(30px, calc(3.8 * var(--view-w)), 58px);
   line-height: 1.2;
   letter-spacing: 0.025em;
   color: var(--greeting-color);
@@ -124,7 +124,7 @@ body.landscape-rotated #scene {
   border-radius: 10px;
   border: 1px solid transparent;
   transition: border-color 0.25s ease, background 0.25s ease, color 0.45s ease, text-shadow 0.45s ease;
-  max-width: calc(46 * var(--view-w));
+  max-width: calc(64 * var(--view-w));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -205,11 +205,11 @@ body.toolbar-hidden .toolbar {
 @media (min-width: 821px) {
   .greeting {
     left: calc(3 * var(--view-w));
-    right: calc(55 * var(--view-w));
-    top: calc(20 * var(--view-h));
+    right: auto;
+    top: calc(14 * var(--view-h));
     width: max-content;
-    max-width: calc(42 * var(--view-w));
-    margin-inline: auto;
+    max-width: calc(58 * var(--view-w));
+    margin-inline: 0;
     text-shadow: 0 1px 2px #000, 0 0 4px var(--accent), 0 0 12px var(--accent-soft);
   }
 
@@ -269,10 +269,13 @@ select {
 
 select {
   display: inline-block;
+  height: 32px;
+  line-height: 32px;
+  vertical-align: middle;
   white-space: nowrap;
-  padding-right: 20px;
+  padding: 0 22px 0 8px;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23e9d1ad' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  background-position: right 4px center;
+  background-position: right 5px center;
   background-repeat: no-repeat;
 }
 
@@ -1335,6 +1338,44 @@ a.tool-btn {
   .blessing-textarea {
     font-size: 16px;
   }
+}
+
+.opening-greeting {
+  position: fixed;
+  top: clamp(28px, 8vh, 84px);
+  left: 50%;
+  transform: translate(-50%, 10px);
+  z-index: 4;
+  pointer-events: none;
+  user-select: none;
+  text-align: center;
+  opacity: 0;
+  will-change: opacity, transform;
+}
+
+.opening-year {
+  font-family: "Cormorant Garamond", "Playfair Display", "Didot", Georgia, serif;
+  font-weight: 600;
+  font-size: clamp(56px, 7.0vw, 96px);
+  line-height: 1.0;
+  letter-spacing: 0.22em;
+  padding-left: 0.22em;
+  background: linear-gradient(180deg, #fff9e3 0%, #f8d682 55%, #d6963a 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 10px rgba(0, 0, 0, 0.75)) drop-shadow(0 0 22px rgba(248, 212, 123, 0.55));
+}
+
+.opening-wish {
+  font-family: "Ma Shan Zheng", "STKaiti", "Kaiti SC", "KaiTi", serif;
+  font-size: clamp(36px, 4.5vw, 62px);
+  line-height: 1.15;
+  letter-spacing: 0.34em;
+  padding-left: 0.34em;
+  margin-top: 6px;
+  color: #fdf2d6;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.82), 0 0 18px rgba(248, 212, 123, 0.52);
 }
 
 body.intro-pending .greeting,

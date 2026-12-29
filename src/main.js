@@ -24,8 +24,8 @@ function showFatalError(msg) {
   const makeTree = document.createElement('a');
   makeTree.href = treeShareUrl();
   makeTree.className = 'tool-btn';
-  makeTree.textContent = '制作我的生日蛋糕';
-  errorTitle.textContent = sharedTree?.greeting || '无法打开生日蛋糕分享';
+  makeTree.textContent = '制作我的时间沙漏';
+  errorTitle.textContent = sharedTree?.greeting || '无法打开时间沙漏分享';
   fallback.replaceChildren();
   if (sharedTree) {
     const blessing = document.createElement('p');
@@ -50,7 +50,7 @@ function showFatalError(msg) {
 
 async function start() {
   if (sharedId !== null) {
-    errorTitle.textContent = '正在打开生日蛋糕分享';
+    errorTitle.textContent = '正在打开时间沙漏分享';
     errorText.textContent = '正在读取照片和祝福…';
     errorOverlay.classList.remove('hidden');
     sharedTree = await readTreeShare(sharedId);
@@ -103,6 +103,13 @@ async function start() {
 
   const photoStore = sharedTree ? null : new PhotoStore();
 
+  const openingGreetingEl = document.getElementById('opening-greeting');
+  const smoothstep01 = (e0, e1, x) => {
+    const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0)));
+    return t * t * (3 - 2 * t);
+  };
+  let lastOpeningAlpha = -1;
+
   experience = new Experience(canvas, {
     onStatus: (info) => controls?.updateStatus(info),
     onError: (msg) => showFatalError(msg),
@@ -116,6 +123,18 @@ async function start() {
       });
     },
     onFireworkSound: (type, detail) => sound.playFireworkEvent(type, detail),
+    onCountdownTick: (step) => sound.playCountdownTick(step),
+    onOpeningImpact: () => sound.playOpeningImpact(),
+    onOpeningProgress: (active, elapsed) => {
+      if (!openingGreetingEl) return;
+      const alpha = active
+        ? smoothstep01(0.18, 0.85, elapsed) * (1 - smoothstep01(3.10, 3.85, elapsed))
+        : 0;
+      if (Math.abs(alpha - lastOpeningAlpha) < 0.004) return;
+      lastOpeningAlpha = alpha;
+      openingGreetingEl.style.opacity = alpha.toFixed(3);
+      openingGreetingEl.style.transform = `translate(-50%, ${(10 * (1 - alpha)).toFixed(1)}px)`;
+    },
     onIntroStart: () => {
       document.body.classList.add('intro-pending');
       controls?.cancelIntroPoetry();
@@ -137,7 +156,7 @@ async function start() {
       controls?.syncPhotoFireworksUI(playing, failed);
       syncPlayback();
     },
-    playFireworksWithoutPhotos: (complete) => controls.playFireworksWithoutPhotos(complete),
+    playFireworkFinale: (complete) => controls.playFireworkFinale(complete),
   });
 
   const handController = new HandController({

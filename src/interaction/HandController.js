@@ -399,7 +399,7 @@ export class HandController {
         label = '张掌 · 星云散开';
         this._debounceMode('SCATTER', now);
       } else if (openScore < 1.18) {
-        label = '握拳 · 聚合成蛋糕';
+        label = '握拳 · 聚合成沙漏';
         this._debounceMode('TREE', now);
       } else {
         this.pendingMode = null;

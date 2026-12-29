@@ -87,7 +87,7 @@ export function sanitizeManifest(value, shareId) {
     throw new Error('照片数量、引用或 20MB 容量不符合要求');
   }
 
-  const greeting = text(value.greeting, 60).replace(/\s+/g, ' ').trim() || 'Happy Birthday';
+  const greeting = text(value.greeting, 60).replace(/\s+/g, ' ').trim() || 'Happy New Year 2027';
   const rawBlessing = value.blessing && typeof value.blessing === 'object' ? value.blessing : {};
   const blessing = {
     to: text(rawBlessing.to, 40),
@@ -96,7 +96,7 @@ export function sanitizeManifest(value, shareId) {
       .map((line) => text(line, 80)),
   };
   if (typeof rawBlessing.age === 'string' || typeof rawBlessing.age === 'number') {
-    const cleanAge = String(rawBlessing.age).replace(/\D+/g, '').slice(0, 3);
+    const cleanAge = String(rawBlessing.age).replace(/\D+/g, '').slice(0, 4);
     if (cleanAge) blessing.age = cleanAge;
   }
   for (const [key, max] of [['sender', 16], ['fireworkText', 24]]) {

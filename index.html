@@ -3,27 +3,33 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#050308" />
+  <meta name="theme-color" content="#030604" />
   <meta name="referrer" content="no-referrer" />
-  <title>Galaxy Birthday Cake · 星河粒子生日蛋糕</title>
+  <title>Happy New Year · 3D 时间沙漏与星河倒计时</title>
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/long-cang/index.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ma-shan-zheng/index.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/great-vibes/index.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/cormorant-garamond/600.css" />
 </head>
 <body class="intro-pending">
-  <canvas id="scene" aria-label="3D 星河粒子生日蛋糕交互画布" tabindex="0"></canvas>
+  <canvas id="scene" aria-label="3D 时间沙漏与星河倒计时交互画布" tabindex="0"></canvas>
 
   <h1
     id="greeting"
     class="greeting"
     title="点击编辑祝福语（Enter 确认）"
-    aria-label="生日祝福语，点击可修改"
-  >Happy Birthday</h1>
+    aria-label="新年祝福语，点击可修改"
+  >Happy New Year</h1>
+  <div id="opening-greeting" class="opening-greeting" aria-hidden="true">
+    <div class="opening-year">2027</div>
+    <div class="opening-wish">新年快乐</div>
+  </div>
 
-  <div class="toolbar" role="toolbar" aria-label="生日蛋糕控制栏">
+  <div class="toolbar" role="toolbar" aria-label="时间沙漏控制栏">
     <button id="btn-rotate" class="tool-btn icon-btn" title="暂停/继续旋转 (Space)" aria-label="暂停自动旋转">❚❚</button>
-    <button id="btn-replay" class="tool-btn icon-btn" title="重播开场动画 (I)" aria-label="重播开场动画">✦</button>
-    <button id="btn-mode" class="tool-btn" title="切换生日蛋糕与星云散开 (X)" aria-label="切换蛋糕或星云模式">
+    <button id="btn-replay" class="tool-btn icon-btn" title="重播倒计时与开场 (I)" aria-label="重播倒计时与开场动画">✦</button>
+    <button id="btn-mode" class="tool-btn" title="切换时间沙漏与星云散开 (X)" aria-label="切换时间沙漏或星云模式">
       <span id="mode-label">星云散开</span>
     </button>
     <button id="btn-photo-fireworks" class="tool-btn" type="button" aria-pressed="false">烟花秀</button>
@@ -52,12 +58,12 @@
       <span id="photo-badge" class="photo-badge hidden">0</span>
     </button>
     <button id="btn-blessing" class="tool-btn" title="编辑开场结束后的祝福文字" aria-label="编辑祝福文字">祝福</button>
-    <a id="make-own-tree" class="tool-btn hidden">制作我的生日蛋糕</a>
+    <a id="make-own-tree" class="tool-btn hidden">制作我的时间沙漏</a>
 
     <button id="btn-reset" class="tool-btn" title="重置视角 (R)" aria-label="重置相机视角">重置</button>
     <button id="btn-toolbar-landscape" class="tool-btn" type="button" hidden>横屏</button>
     <button id="btn-full" class="tool-btn" type="button" title="切换全屏 (F)" aria-label="切换全屏">全屏</button>
-    <button id="btn-music-next" class="tool-btn" type="button" title="切换内置生日曲目 (N)" aria-label="切换下一首生日曲目">切歌</button>
+    <button id="btn-music-next" class="tool-btn" type="button" title="切换内置新年曲目 (N)" aria-label="切换下一首新年曲目">切歌</button>
     <button id="btn-toolbar-hide" class="tool-btn" title="隐藏控制栏 (H)" aria-label="收起设置">收起</button>
     <div id="status" class="status">正在点亮星河…</div>
   </div>
@@ -110,7 +116,7 @@
     </div>
     <div id="cam-error" class="cam-error hidden"></div>
     <div class="gesture-legend">
-      <span>✊ 聚蛋糕</span>
+      <span>✊ 聚沙漏</span>
       <span>🖐 星云</span>
       <span>🤏 抓照/星光</span>
       <span>👋 旋转/远近缩放</span>
@@ -153,18 +159,18 @@
       <div id="photo-edit-actions" class="photo-modal-actions">
         <button id="btn-photo-upload" class="tool-btn active">上传照片</button>
         <button id="btn-photo-clear" class="tool-btn">清空</button>
-        <button id="btn-tree-share" class="tool-btn">分享生日蛋糕</button>
+        <button id="btn-tree-share" class="tool-btn">分享时间沙漏</button>
         <button id="btn-tree-share-manage" class="tool-btn">管理分享</button>
       </div>
       <p id="photo-modal-status" class="photo-modal-tip hidden" role="status"></p>
       <div id="photo-grid" class="photo-grid"></div>
-      <p class="photo-modal-tip">张掌或切换「星云散开」查看照片。捏住可放大，松手放回。也可以点击照片打开，再点击画布返回。</p>
+      <p class="photo-modal-tip">照片将沿金色轨道环绕时间沙漏旋转，也可张掌进入「星云散开」浏览。点击或捏住照片即可放大，再次点击画布返回。</p>
     </div>
   </div>
 
   <dialog id="tree-share-dialog" class="tree-share-dialog" aria-labelledby="tree-share-title">
     <div class="photo-modal-header">
-      <strong id="tree-share-title">分享生日蛋糕</strong>
+      <strong id="tree-share-title">分享时间沙漏</strong>
       <form method="dialog">
         <button id="tree-share-close" class="cam-close" aria-label="关闭分享窗口">×</button>
       </form>
@@ -189,7 +195,7 @@
   <div id="blessing-modal" class="photo-modal hidden" role="dialog" aria-modal="true" aria-labelledby="blessing-modal-title">
     <div class="photo-modal-card">
       <div class="photo-modal-header">
-        <strong id="blessing-modal-title">编辑生日祝福</strong>
+        <strong id="blessing-modal-title">编辑新年祝福</strong>
         <button id="btn-blessing-close" class="cam-close" aria-label="关闭祝福编辑">×</button>
       </div>
       <div class="blessing-header-fields">
@@ -198,13 +204,13 @@
           <input id="input-blessing-to" class="blessing-input" type="text" maxlength="40" placeholder="例如：TO: 亲爱的你" />
         </label>
         <label class="blessing-field">
-          <span>年龄（蛋糕顶数字）</span>
-          <input id="input-blessing-age" class="blessing-input" type="text" inputmode="numeric" maxlength="3" placeholder="例如：18" />
+          <span>年份（3D 立体数字）</span>
+          <input id="input-blessing-age" class="blessing-input" type="text" inputmode="numeric" maxlength="4" placeholder="例如：2027" />
         </label>
       </div>
       <label class="blessing-field">
         <span>祝福正文（每行一句）</span>
-        <textarea id="input-blessing-body" class="blessing-textarea" rows="6" placeholder="每行输入一句祝福语…"></textarea>
+        <textarea id="input-blessing-body" class="blessing-textarea" rows="6" placeholder="每行输入一句新年祝福语…"></textarea>
       </label>
       <div class="blessing-firework-fields">
         <label class="blessing-field">
@@ -213,7 +219,7 @@
         </label>
         <label class="blessing-field">
           <span>烟花文字</span>
-          <input id="input-blessing-firework" class="blessing-input" type="text" maxlength="24" placeholder="生日快乐" />
+          <input id="input-blessing-firework" class="blessing-input" type="text" maxlength="24" placeholder="2027 新年快乐" />
         </label>
       </div>
       <div class="photo-modal-actions">
@@ -224,8 +230,8 @@
     </div>
   </div>
 
-  <div id="hint" class="hint">拖拽旋转 · 滚轮缩放 · 点击撒星光/照片 · G 抓照片 · Space 暂停 · X 星云</div>
-  <div class="brand-mark" aria-hidden="true">✧ Galaxy Birthday Cake ✧</div>
+  <div id="hint" class="hint">拖拽旋转 · 滚轮缩放 · 点击照片/撒星光 · G 抓照片 · Space 暂停 · X 星云</div>
+  <div class="brand-mark" aria-hidden="true">✧ Happy New Year ✧</div>
 
   <canvas id="blessing-finale" class="blessing-finale" role="img" hidden></canvas>
 
