@@ -1087,26 +1087,34 @@ void main() {
     vec4 viewPos = modelViewMatrix * vec4(wp, 1.0);
     vec3 viewN = normalize(mat3(modelViewMatrix) * rotN);
     vec3 viewDir = normalize(-viewPos.xyz);
-    float ndv = abs(dot(viewN, viewDir));
+    float rawNdv = dot(viewN, viewDir);
+    float frontFace = smoothstep(-0.22, 0.32, rawNdv);
+    float ndv = abs(rawNdv);
     float fresnel = pow(max(1e-4, 1.0 - clamp(ndv, 0.0, 1.0)), 2.15);
+    vec3 keyDir = normalize(vec3(-0.36, 0.56, 0.75));
+    float keyLight = max(0.0, dot(viewN, keyDir)) * frontFace;
+    float keySpec = pow(max(1e-4, keyLight), 4.5);
     float twinkle = 0.78 + 0.22 * sin(u_time * 2.8 + aPhase * 5.0);
 
     vec3 heartBase = mix(vec3(1.65, 0.54, 1.38), vec3(2.20, 0.96, 1.85), aMix);
+    vec3 backTint = vec3(1.05, 0.32, 1.25);
     vec3 rimPearl = vec3(2.72, 2.06, 2.56);
-    col = mix(heartBase, rimPearl, fresnel * 0.68);
+    col = mix(backTint, heartBase, frontFace);
+    col = mix(col, rimPearl, fresnel * 0.68) + rimPearl * keySpec * 0.55;
 
+    float depthShade = mix(0.38, 1.0, frontFace);
     float rimSize = 1.0;
     if (aRole < 0.5) {
-      alpha = (0.11 + 1.50 * fresnel) * twinkle;
+      alpha = (0.11 + 1.50 * fresnel) * twinkle * depthShade;
       sparkle = fresnel * (0.45 + 0.55 * fract(aPhase * 3.17));
       rimSize = 0.84 + 0.42 * fresnel;
     } else if (aRole > 3.5) {
-      alpha = (0.42 + 1.05 * fresnel) * (0.76 + 0.24 * sin(u_time * 3.1 + aPhase * 6.0));
-      col = mix(heartBase, rimPearl, 0.32 + 0.56 * fresnel);
+      alpha = (0.42 + 1.05 * fresnel) * (0.76 + 0.24 * sin(u_time * 3.1 + aPhase * 6.0)) * depthShade;
+      col = mix(mix(backTint, heartBase, frontFace), rimPearl, 0.32 + 0.56 * fresnel) + rimPearl * keySpec * 0.42;
       sparkle = (0.45 + 0.55 * fresnel) * (0.45 + 0.55 * fract(aPhase * 4.37));
       rimSize = 0.86 + 0.38 * fresnel;
     } else {
-      alpha = (0.16 + 0.34 * fresnel) * (0.65 + 0.35 * sin(u_time * 3.4 + aPhase * 7.0));
+      alpha = (0.16 + 0.34 * fresnel) * (0.65 + 0.35 * sin(u_time * 3.4 + aPhase * 7.0)) * depthShade;
       col = mix(col, rimPearl, 0.35);
       sparkle = 0.55 + 0.45 * sin(u_time * 4.2 + aPhase * 6.0);
       rimSize = 1.02;
@@ -1383,7 +1391,7 @@ export class TreeParticles {
 
     const HEART_SCALE_X = 3.85;
     const HEART_SCALE_Y = 3.65;
-    const HEART_SCALE_Z = 1.72;
+    const HEART_SCALE_Z = 2.05;
     const HEART_CX = 0.0;
     const HEART_CY = 0.06;
 
@@ -1582,6 +1590,50 @@ export class TreeParticles {
     this.scatterHeartPoints = new THREE.Points(this.scatterHeartGeometry, this.scatterHeartMaterial);
     this.scatterHeartPoints.frustumCulled = false;
     this.scatterHeartPoints.visible = false;
+
+    // 仅写入深度的 3D 爱心实体遮挡网格，确保散开态后方照片与祝福语不会穿模遮挡前方爱心
+    const U_SEG = 56;
+    const T_SEG = 10;
+    const hdVerts = [];
+    const hdIdx = [];
+    for (const side of [1, -1]) {
+      const base = hdVerts.length / 3;
+      for (let ti = 0; ti <= T_SEG; ti++) {
+        const theta = (ti / T_SEG) * (Math.PI * 0.5);
+        for (let ui = 0; ui <= U_SEG; ui++) {
+          const u = sampleUniformU(ui / U_SEG);
+          const [px, py, pz] = sampleHeartPoint(u, theta, side, 0.985);
+          hdVerts.push(px, py, pz);
+        }
+      }
+      const stride = U_SEG + 1;
+      for (let ti = 0; ti < T_SEG; ti++) {
+        for (let ui = 0; ui < U_SEG; ui++) {
+          const a = base + ti * stride + ui;
+          const b = a + 1;
+          const c = a + stride;
+          const d = c + 1;
+          if (side > 0) {
+            hdIdx.push(a, c, b, b, c, d);
+          } else {
+            hdIdx.push(a, b, c, b, d, c);
+          }
+        }
+      }
+    }
+    this.scatterHeartDepthGeometry = new THREE.BufferGeometry();
+    this.scatterHeartDepthGeometry.setAttribute('position', new THREE.Float32BufferAttribute(hdVerts, 3));
+    this.scatterHeartDepthGeometry.setIndex(hdIdx);
+    this.scatterHeartDepthMaterial = new THREE.MeshBasicMaterial({
+      colorWrite: false,
+      depthWrite: true,
+      depthTest: true,
+      side: THREE.DoubleSide,
+    });
+    this.scatterHeartDepthMesh = new THREE.Mesh(this.scatterHeartDepthGeometry, this.scatterHeartDepthMaterial);
+    this.scatterHeartDepthMesh.renderOrder = -10;
+    this.scatterHeartDepthMesh.frustumCulled = false;
+    this.scatterHeartDepthMesh.visible = false;
 
     this.group.add(this.points);
     this.group.add(this.starPoints);
@@ -2116,6 +2168,26 @@ export class TreeParticles {
     this.scatterHeartPoints.visible = Boolean(visible)
       && this.uniforms.u_scatter.value > 0.08
       && this.uniforms.u_intro.value > 0.70;
+    this.scatterHeartDepthMesh.visible = Boolean(visible)
+      && this.uniforms.u_scatter.value > 0.18
+      && this.uniforms.u_intro.value > 0.70;
+  }
+
+  _syncScatterHeartDepth(elapsed, scatterFactor, introProgress) {
+    const visible = Boolean(this.uniforms.u_treeVisible.value)
+      && scatterFactor > 0.18
+      && introProgress > 0.70;
+    this.scatterHeartDepthMesh.visible = visible;
+    if (!visible) return;
+    const reveal = smooth((scatterFactor - 0.18) / 0.70) * smooth((introProgress - 0.68) / 0.26);
+    const scaleIn = 0.45 + 0.55 * reveal;
+    const bob = Math.sin(elapsed * 0.95) * 0.12;
+    const beat = 1.0 + 0.020 * Math.sin(elapsed * 2.05) + 0.008 * Math.sin(elapsed * 4.10 + 0.55);
+    const spin = Math.sin(elapsed * 0.55) * 0.24 + (1.0 - reveal) * 0.85;
+    this.scatterHeartDepthMesh.position.set(0, 4.65 + bob, 0);
+    this.scatterHeartDepthMesh.rotation.set(0, spin, 0);
+    this.scatterHeartDepthMesh.scale.setScalar(scaleIn * beat);
+    this.scatterHeartDepthMesh.updateMatrixWorld();
   }
 
   update(dt, elapsed, pixelScale, scatterFactor, introProgress = 1, countdown = -1, countdownRestore = 0, yearProgress = -1, focusDim = 0) {
@@ -2135,6 +2207,7 @@ export class TreeParticles {
     this.scatterHeartPoints.visible = Boolean(this.uniforms.u_treeVisible.value)
       && scatterFactor > 0.08
       && introProgress > 0.70;
+    this._syncScatterHeartDepth(elapsed, scatterFactor, introProgress);
 
     this.starUniforms.u_time.value = elapsed;
     this.starUniforms.u_pixelScale.value = pixelScale;
@@ -2230,6 +2303,17 @@ export class TreeParticles {
     return depth > camera.near && depth < camera.far ? depth : Infinity;
   }
 
+  scatterHeartDepthAtNDC(camera, ndcX, ndcY) {
+    if (!this.scatterHeartDepthMesh?.visible || !camera) return Infinity;
+    camera.updateMatrixWorld();
+    this.scatterHeartDepthMesh.updateMatrixWorld();
+    this._hourglassRaycaster.setFromCamera(this._hourglassNdc.set(ndcX, ndcY), camera);
+    const hits = this._hourglassRaycaster.intersectObject(this.scatterHeartDepthMesh, false);
+    if (!hits.length) return Infinity;
+    const depth = -this._hourglassHitVec.copy(hits[0].point).applyMatrix4(camera.matrixWorldInverse).z;
+    return depth > camera.near && depth < camera.far ? depth : Infinity;
+  }
+
   dispose() {
     this.uniforms.u_digits.value?.dispose();
     this.geometry.dispose();
@@ -2245,5 +2329,7 @@ export class TreeParticles {
     this.scatterOrnamentsMaterial.dispose();
     this.scatterHeartGeometry.dispose();
     this.scatterHeartMaterial.dispose();
+    this.scatterHeartDepthGeometry.dispose();
+    this.scatterHeartDepthMaterial.dispose();
   }
 }

@@ -439,7 +439,7 @@ export class ScatterBlessings {
         fragmentShader: BLESSING_FS,
         transparent: true,
         depthWrite: false,
-        depthTest: false,
+        depthTest: true,
         toneMapped: false,
         blending: THREE.NormalBlending,
       });
@@ -653,6 +653,7 @@ export class ScatterBlessings {
 
       mesh.visible = visible;
       if (visible) {
+        material.depthTest = !isFocused;
         mesh.position.copy(entry.currentPos);
         mesh.quaternion.copy(entry.currentQuat);
         mesh.scale.set(entry.currentScale * aspect, entry.currentScale, 1);

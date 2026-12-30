@@ -202,10 +202,19 @@ async function start() {
     onOpeningPlaybackChange: syncPlayback,
   });
 
+  landscape = setupMobileLandscape(
+    document.getElementById('btn-landscape'),
+    document.getElementById('btn-toolbar-landscape'),
+    experience.mobile,
+    () => controls.setToolbarHidden(true)
+  );
+
   if (sharedTree) {
     inviteOverlay = new ShareInviteOverlay({
       root: document.getElementById('share-invite-overlay'),
       blessing: sharedTree.blessing,
+      mobile: experience.mobile,
+      onLandscape: () => landscape?.enterLandscape?.(),
       onAccept: () => {
         unlockMusic({ fromGesture: true });
       },
@@ -218,12 +227,6 @@ async function start() {
     inviteOverlay.show();
   }
 
-  landscape = setupMobileLandscape(
-    document.getElementById('btn-landscape'),
-    document.getElementById('btn-toolbar-landscape'),
-    experience.mobile,
-    () => controls.setToolbarHidden(true)
-  );
   syncPlayback();
   controls.updateStatus({
     count: experience.treeParticles.particleCount,

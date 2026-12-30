@@ -143,6 +143,12 @@ test('toggling landscape requests fullscreen and orientation lock when supported
   await Promise.resolve();
   assert.ok(classes.has('landscape-rotated'));
   assert.equal(entered, 1);
+
+  const landscape2 = setupMobileLandscape(makeButton(), makeButton(), true);
+  landscape2.enterLandscape();
+  assert.ok(classes.has('landscape-rotated'));
+  landscape2.enterLandscape();
+  assert.ok(classes.has('landscape-rotated'));
 });
 
 function makeButton() {

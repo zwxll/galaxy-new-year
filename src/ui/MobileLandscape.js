@@ -124,7 +124,11 @@ export function setupMobileLandscape(button, toolbarButton, mobile, hideToolbar 
     }, 4000);
   }
 
-  return { setPlaying, toggleControls };
+  const enterLandscape = () => {
+    if (!enabled) toggle();
+  };
+
+  return { setPlaying, toggleControls, enterLandscape };
 }
 
 export function isLandscapeRotated() {

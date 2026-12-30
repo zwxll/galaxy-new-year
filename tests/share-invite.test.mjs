@@ -231,3 +231,112 @@ test('SoundEngine.playCountdownTick supports 5..1 ticks and 0 midnight chord', (
   assert.ok(played.some((n) => n.freq === 783.99));
   assert.ok(played.some((n) => n.freq === 1046.5));
 });
+
+test('ShareInviteOverlay shows mobile portrait landscape button below card and auto-hides it after 3 seconds if unpressed', () => {
+  const makeQueue = () => {
+    let now = 0;
+    let nextId = 1;
+    const queue = new Map();
+    return {
+      setTimer: (fn, ms) => {
+        const id = nextId++;
+        queue.set(id, { fn, at: now + ms });
+        return id;
+      },
+      clearTimer: (id) => queue.delete(id),
+      advanceTo: (target) => {
+        while (true) {
+          let earliest = null;
+          for (const [id, entry] of queue.entries()) {
+            if (entry.at <= target && (!earliest || entry.at < earliest.entry.at)) {
+              earliest = { id, entry };
+            }
+          }
+          if (!earliest) break;
+          queue.delete(earliest.id);
+          now = earliest.entry.at;
+          earliest.entry.fn();
+        }
+        now = target;
+      },
+    };
+  };
+
+  // Case 1: mobile portrait, not clicked -> fades at 2700ms and hides at 3000ms
+  const q1 = makeQueue();
+  const landscapeBtn1 = makeEl({ hidden: true });
+  const root1 = makeEl({
+    hidden: true,
+    querySelector: (sel) => (sel === '#btn-invite-landscape' ? landscapeBtn1 : null),
+  });
+  let landscapeTriggered1 = 0;
+  const overlay1 = new ShareInviteOverlay({
+    root: root1,
+    body: { classList: makeClassList() },
+    mobile: true,
+    isPortrait: () => true,
+    onLandscape: () => { landscapeTriggered1 += 1; },
+    setTimer: q1.setTimer,
+    clearTimer: q1.clearTimer,
+  });
+  overlay1.show();
+  assert.equal(landscapeBtn1.hidden, false);
+  assert.equal(landscapeBtn1.classList.contains('is-fading'), false);
+
+  q1.advanceTo(2699);
+  assert.equal(landscapeBtn1.hidden, false);
+  assert.equal(landscapeBtn1.classList.contains('is-fading'), false);
+
+  q1.advanceTo(2700);
+  assert.equal(landscapeBtn1.hidden, false);
+  assert.equal(landscapeBtn1.classList.contains('is-fading'), true);
+
+  q1.advanceTo(2999);
+  assert.equal(landscapeBtn1.hidden, false);
+
+  q1.advanceTo(3000);
+  assert.equal(landscapeBtn1.hidden, true);
+  assert.equal(landscapeBtn1.classList.contains('is-fading'), false);
+  assert.equal(landscapeTriggered1, 0);
+  overlay1.destroy();
+
+  // Case 2: mobile portrait, clicked before 3s -> calls onLandscape once and hides immediately
+  const q2 = makeQueue();
+  const landscapeBtn2 = makeEl({ hidden: true });
+  const root2 = makeEl({
+    hidden: true,
+    querySelector: (sel) => (sel === '#btn-invite-landscape' ? landscapeBtn2 : null),
+  });
+  let landscapeTriggered2 = 0;
+  const overlay2 = new ShareInviteOverlay({
+    root: root2,
+    body: { classList: makeClassList() },
+    mobile: true,
+    isPortrait: () => true,
+    onLandscape: () => { landscapeTriggered2 += 1; },
+    setTimer: q2.setTimer,
+    clearTimer: q2.clearTimer,
+  });
+  overlay2.show();
+  assert.equal(landscapeBtn2.hidden, false);
+  q2.advanceTo(1200);
+  landscapeBtn2.click();
+  assert.equal(landscapeTriggered2, 1);
+  assert.equal(landscapeBtn2.hidden, true);
+  q2.advanceTo(3500);
+  assert.equal(landscapeTriggered2, 1);
+  overlay2.destroy();
+
+  // Case 3: desktop or already landscape -> stays hidden
+  for (const opts of [{ mobile: false, isPortrait: () => true }, { mobile: true, isPortrait: () => false }]) {
+    const btn = makeEl({ hidden: true });
+    const overlay = new ShareInviteOverlay({
+      root: makeEl({ hidden: true, querySelector: (sel) => (sel === '#btn-invite-landscape' ? btn : null) }),
+      body: { classList: makeClassList() },
+      ...opts,
+    });
+    overlay.show();
+    assert.equal(btn.hidden, true);
+    overlay.destroy();
+  }
+});

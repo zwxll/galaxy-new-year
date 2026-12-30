@@ -59,6 +59,11 @@ export class ShareInviteOverlay {
     onAccept,
     onTick,
     onComplete,
+    mobile = false,
+    isPortrait = () => Boolean(globalThis.window?.matchMedia?.('(orientation: portrait)')?.matches),
+    onLandscape = () => {},
+    landscapePromptMs = 3000,
+    landscapeFadeMs = 300,
     stepMs = 1000,
     openDelayMs = 380,
     finaleHoldMs = 700,
@@ -72,6 +77,11 @@ export class ShareInviteOverlay {
     this.onAccept = onAccept || (() => {});
     this.onTick = onTick || (() => {});
     this.onComplete = onComplete || (() => {});
+    this.mobile = Boolean(mobile);
+    this.isPortrait = isPortrait;
+    this.onLandscape = onLandscape || (() => {});
+    this.landscapePromptMs = landscapePromptMs;
+    this.landscapeFadeMs = landscapeFadeMs;
     this.stepMs = stepMs;
     this.openDelayMs = openDelayMs;
     this.finaleHoldMs = finaleHoldMs;
@@ -83,12 +93,14 @@ export class ShareInviteOverlay {
     this.active = false;
     this.stage = 'idle';
     this.timers = [];
+    this.landscapeTimers = [];
     this.current = { h: '23', m: '59', s: '55' };
     this.meta = getCountdownMeta(this.blessing?.age);
 
     this.recipientEl = this._q('#invite-to-text');
     this.acceptBtn = this._q('#btn-invite-accept');
     this.envelopeBtn = this._q('#invite-envelope-trigger');
+    this.landscapeBtn = this._q('#btn-invite-landscape');
     this.dateEl = this._q('#countdown-date');
     this.captionEl = this._q('#countdown-caption');
     this.hoursCard = this._q('#flip-hours');
@@ -96,6 +108,7 @@ export class ShareInviteOverlay {
     this.secondsCard = this._q('#flip-seconds');
 
     this._onAcceptClick = () => this.accept();
+    this._onLandscapeClick = () => this.triggerLandscape();
   }
 
   _q(selector) {
@@ -113,6 +126,33 @@ export class ShareInviteOverlay {
       this.clearTimer(id);
     }
     this.timers = [];
+  }
+
+  _clearLandscapeTimers() {
+    for (const id of this.landscapeTimers) {
+      this.clearTimer(id);
+    }
+    this.landscapeTimers = [];
+  }
+
+  _scheduleLandscape(fn, delay) {
+    const id = this.setTimer(fn, delay);
+    this.landscapeTimers.push(id);
+    return id;
+  }
+
+  _hideLandscapeBtn() {
+    this._clearLandscapeTimers();
+    if (!this.landscapeBtn) return;
+    this.landscapeBtn.removeEventListener?.('click', this._onLandscapeClick);
+    this.landscapeBtn.classList?.remove('is-fading');
+    this.landscapeBtn.hidden = true;
+  }
+
+  triggerLandscape() {
+    if (this.stage !== 'envelope') return;
+    this._hideLandscapeBtn();
+    this.onLandscape();
   }
 
   _setDigitStatic(slot, digit) {
@@ -212,12 +252,31 @@ export class ShareInviteOverlay {
     this.active = true;
     this.stage = 'envelope';
     this._bindAccept(true);
+
+    this._hideLandscapeBtn();
+    if (this.landscapeBtn && this.mobile && this.isPortrait()) {
+      this.landscapeBtn.hidden = false;
+      this.landscapeBtn.classList?.remove('is-fading');
+      this.landscapeBtn.addEventListener?.('click', this._onLandscapeClick);
+      const fadeAt = Math.max(0, this.landscapePromptMs - this.landscapeFadeMs);
+      if (fadeAt < this.landscapePromptMs) {
+        this._scheduleLandscape(() => {
+          if (this.stage === 'envelope' && this.landscapeBtn && !this.landscapeBtn.hidden) {
+            this.landscapeBtn.classList?.add('is-fading');
+          }
+        }, fadeAt);
+      }
+      this._scheduleLandscape(() => {
+        this._hideLandscapeBtn();
+      }, this.landscapePromptMs);
+    }
   }
 
   accept() {
     if (this.stage !== 'envelope') return;
     this.stage = 'opening';
     this._bindAccept(false);
+    this._hideLandscapeBtn();
     this.root?.classList?.add('is-opening');
 
     // Run synchronously inside the user gesture to unlock mobile audio.
@@ -265,6 +324,7 @@ export class ShareInviteOverlay {
   _finish() {
     this._clearTimers();
     this._bindAccept(false);
+    this._hideLandscapeBtn();
     this.stage = 'done';
     this.active = false;
     if (this.root) {

@@ -342,6 +342,7 @@ export class Experience {
     this.treeParticles.starDepthPoints.renderOrder = -10;
     this.photoScene.add(this.treeParticles.starDepthPoints);
     this.photoScene.add(this.treeParticles.hourglassDepthMesh);
+    this.photoScene.add(this.treeParticles.scatterHeartDepthMesh);
     this.photoScene.add(this.scatterBlessings.group);
     this.photoScene.add(this.photoWall.group);
   }
@@ -643,13 +644,14 @@ export class Experience {
     const starDepth = this.treeParticles.starBodyDepthAtNDC(this.camera, ndcX, ndcY,
       this.renderW, this.renderH, this.starPointLimit);
     const hourglassDepth = this.treeParticles.hourglassDepthAtNDC?.(this.camera, ndcX, ndcY) ?? Infinity;
+    const heartDepth = this.treeParticles.scatterHeartDepthAtNDC?.(this.camera, ndcX, ndcY) ?? Infinity;
     return this.photoWall.pickAtScreenPoint(
       this.camera,
       ndcX,
       ndcY,
       this.canvas.clientHeight,
       padding,
-      Math.min(starDepth, hourglassDepth)
+      Math.min(starDepth, hourglassDepth, heartDepth)
     );
   }
 
@@ -1314,15 +1316,19 @@ export class Experience {
           const blessingHit = this.mode === 'SCATTER' && this.scatterBlessings?.shouldRender()
             ? this.scatterBlessings.pickAtScreenPoint(this.camera, this._ndc.x, this._ndc.y)
             : null;
+          const heartDepth = this.mode === 'SCATTER'
+            ? (this.treeParticles.scatterHeartDepthAtNDC?.(this.camera, this._ndc.x, this._ndc.y) ?? Infinity)
+            : Infinity;
+          const visibleBlessingHit = blessingHit && blessingHit.depth < heartDepth ? blessingHit : null;
           const photoDepth = photoHit
             ? (this.photoWall.items.find((it) => it.id === photoHit)?.sortDepth ?? Infinity)
             : Infinity;
-          if (blessingHit && (!photoHit || blessingHit.depth < photoDepth)) {
-            this.hoveredBlessingId = blessingHit.id;
+          if (visibleBlessingHit && (!photoHit || visibleBlessingHit.depth < photoDepth)) {
+            this.hoveredBlessingId = visibleBlessingHit.id;
           } else {
             this.hoveredBlessingId = null;
           }
-          if (this.canvas?.style) this.canvas.style.cursor = photoHit || blessingHit ? 'pointer' : '';
+          if (this.canvas?.style) this.canvas.style.cursor = photoHit || visibleBlessingHit ? 'pointer' : '';
         } else if (this.hoveredBlessingId || this.canvas?.style?.cursor) {
           this.hoveredBlessingId = null;
           if (this.canvas?.style) this.canvas.style.cursor = '';
@@ -1379,13 +1385,17 @@ export class Experience {
             const blessingHit = this.mode === 'SCATTER' && this.scatterBlessings?.shouldRender()
               ? this.scatterBlessings.pickAtScreenPoint(this.camera, this._ndc.x, this._ndc.y)
               : null;
+            const heartDepth = this.mode === 'SCATTER'
+              ? (this.treeParticles.scatterHeartDepthAtNDC?.(this.camera, this._ndc.x, this._ndc.y) ?? Infinity)
+              : Infinity;
+            const visibleBlessingHit = blessingHit && blessingHit.depth < heartDepth ? blessingHit : null;
             const photoDepth = photoHitId
               ? (this.photoWall.items.find((it) => it.id === photoHitId)?.sortDepth ?? Infinity)
               : Infinity;
-            if (photoHitId && (!blessingHit || photoDepth <= blessingHit.depth)) {
+            if (photoHitId && (!visibleBlessingHit || photoDepth <= visibleBlessingHit.depth)) {
               handled = this.focusPhoto(photoHitId);
-            } else if (blessingHit) {
-              handled = this.focusBlessing(blessingHit.id);
+            } else if (visibleBlessingHit) {
+              handled = this.focusBlessing(visibleBlessingHit.id);
             }
           }
         }

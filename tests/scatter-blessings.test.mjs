@@ -113,10 +113,12 @@ test('ScatterBlessings supports raycast picking, click-to-focus zoom, and dims o
     blessings.update(0.05, 3.0 + i * 0.05, camera, 1.0, 1.0, 'FOCUS', false, 'hero-1', null);
   }
   assert.equal(hero.sortDepth, -2, 'focused blessing should sort in front of all photos');
+  assert.equal(hero.material.depthTest, false, 'focused blessing should disable depthTest');
   assert.ok(hero.currentAlpha > 0.9, 'focused blessing should stay bright');
   assert.ok(hero.currentPos.distanceTo(camera.position) < initialPos.distanceTo(camera.position), 'focused blessing should zoom closer to camera');
 
   const other = blessings.entries.find((e) => e.meta.id === 'hero-0');
+  assert.equal(other.material.depthTest, true, 'non-focused blessing should depth-test against the 3D heart');
   assert.ok(other.currentAlpha < 0.25, 'unfocused blessings should dim in FOCUS mode');
 
   blessings.dispose();
@@ -187,12 +189,28 @@ test('TreeParticles creates volumetric 3D scatter heart with dual rings, toggles
   assert.ok(maxX - minX > 7.0, `expected wide heart contour > 7.0, got ${(maxX - minX).toFixed(2)}`);
   assert.ok(maxY - minY > 6.5, `expected tall heart contour > 6.5, got ${(maxY - minY).toFixed(2)}`);
   assert.equal(tree.scatterHeartPoints.visible, false);
+  assert.ok(tree.scatterHeartDepthMesh, 'expected scatterHeartDepthMesh');
+  assert.equal(tree.scatterHeartDepthMesh.material.colorWrite, false);
+  assert.equal(tree.scatterHeartDepthMesh.material.depthWrite, true);
+  assert.equal(tree.scatterHeartDepthMesh.renderOrder, -10);
+  assert.equal(tree.scatterHeartDepthMesh.visible, false);
+
+  const camera = new THREE.PerspectiveCamera(47, 16 / 9, 0.1, 180);
+  camera.position.set(0, 4.65, -20);
+  camera.lookAt(0, 4.65, 0);
+  camera.updateMatrixWorld();
 
   tree.update(0.016, 1.0, 500, 0.0, 1.0, -1, 0, -1, 0);
   assert.equal(tree.scatterHeartPoints.visible, false, 'hidden in TREE mode');
+  assert.equal(tree.scatterHeartDepthMesh.visible, false, 'depth mesh hidden in TREE mode');
+  assert.equal(tree.scatterHeartDepthAtNDC(camera, 0, 0), Infinity, 'no heart occlusion in TREE mode');
 
   tree.update(0.016, 1.5, 500, 1.0, 1.0, -1, 0, -1, 0);
   assert.equal(tree.scatterHeartPoints.visible, true, 'visible in SCATTER mode');
+  assert.equal(tree.scatterHeartDepthMesh.visible, true, 'depth mesh visible in SCATTER mode');
+  assert.ok(Math.abs(tree.scatterHeartDepthMesh.position.y - 4.65) < 0.2, 'depth mesh synced around heart center');
+  const heartDepth = tree.scatterHeartDepthAtNDC(camera, 0, 0);
+  assert.ok(Number.isFinite(heartDepth) && heartDepth > 12 && heartDepth < 28, `expected heart depth between front and back rings, got ${heartDepth}`);
 
   const dimBefore = tree.scatterHeartUniforms.u_focusDim.value;
   tree.update(0.15, 2.0, 500, 1.0, 1.0, -1, 0, -1, 1);
@@ -203,6 +221,7 @@ test('TreeParticles creates volumetric 3D scatter heart with dual rings, toggles
 
   tree.setTreeVisible(false);
   assert.equal(tree.scatterHeartPoints.visible, false, 'hidden when tree is hidden');
+  assert.equal(tree.scatterHeartDepthMesh.visible, false, 'depth mesh hidden when tree is hidden');
 
   tree.dispose();
 });
