@@ -232,7 +232,7 @@ test('SoundEngine.playCountdownTick supports 5..1 ticks and 0 midnight chord', (
   assert.ok(played.some((n) => n.freq === 1046.5));
 });
 
-test('ShareInviteOverlay shows mobile portrait landscape button below card and auto-hides it after 3 seconds if unpressed', () => {
+test('ShareInviteOverlay shows mobile portrait landscape button below card and auto-hides it after 5 seconds if unpressed', () => {
   const makeQueue = () => {
     let now = 0;
     let nextId = 1;
@@ -262,7 +262,7 @@ test('ShareInviteOverlay shows mobile portrait landscape button below card and a
     };
   };
 
-  // Case 1: mobile portrait, not clicked -> fades at 2700ms and hides at 3000ms
+  // Case 1: mobile portrait, not clicked -> fades at 4700ms and hides at 5000ms
   const q1 = makeQueue();
   const landscapeBtn1 = makeEl({ hidden: true });
   const root1 = makeEl({
@@ -283,24 +283,24 @@ test('ShareInviteOverlay shows mobile portrait landscape button below card and a
   assert.equal(landscapeBtn1.hidden, false);
   assert.equal(landscapeBtn1.classList.contains('is-fading'), false);
 
-  q1.advanceTo(2699);
+  q1.advanceTo(4699);
   assert.equal(landscapeBtn1.hidden, false);
   assert.equal(landscapeBtn1.classList.contains('is-fading'), false);
 
-  q1.advanceTo(2700);
+  q1.advanceTo(4700);
   assert.equal(landscapeBtn1.hidden, false);
   assert.equal(landscapeBtn1.classList.contains('is-fading'), true);
 
-  q1.advanceTo(2999);
+  q1.advanceTo(4999);
   assert.equal(landscapeBtn1.hidden, false);
 
-  q1.advanceTo(3000);
+  q1.advanceTo(5000);
   assert.equal(landscapeBtn1.hidden, true);
   assert.equal(landscapeBtn1.classList.contains('is-fading'), false);
   assert.equal(landscapeTriggered1, 0);
   overlay1.destroy();
 
-  // Case 2: mobile portrait, clicked before 3s -> calls onLandscape once and hides immediately
+  // Case 2: mobile portrait, clicked before 5s -> calls onLandscape once and hides immediately
   const q2 = makeQueue();
   const landscapeBtn2 = makeEl({ hidden: true });
   const root2 = makeEl({
@@ -323,7 +323,7 @@ test('ShareInviteOverlay shows mobile portrait landscape button below card and a
   landscapeBtn2.click();
   assert.equal(landscapeTriggered2, 1);
   assert.equal(landscapeBtn2.hidden, true);
-  q2.advanceTo(3500);
+  q2.advanceTo(5500);
   assert.equal(landscapeTriggered2, 1);
   overlay2.destroy();
 

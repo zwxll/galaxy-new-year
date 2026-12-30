@@ -62,7 +62,7 @@ export class ShareInviteOverlay {
     mobile = false,
     isPortrait = () => Boolean(globalThis.window?.matchMedia?.('(orientation: portrait)')?.matches),
     onLandscape = () => {},
-    landscapePromptMs = 3000,
+    landscapePromptMs = 5000,
     landscapeFadeMs = 300,
     stepMs = 1000,
     openDelayMs = 380,

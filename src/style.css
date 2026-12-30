@@ -1241,6 +1241,7 @@ a.tool-btn {
 
 .poetry-line {
   min-height: 1.92em;
+  text-wrap: balance;
 }
 
 .typing-cursor {
@@ -1319,19 +1320,20 @@ a.tool-btn {
     right: auto;
     top: calc(15.5 * var(--view-h));
     transform: translateX(-50%);
-    max-width: calc(86 * var(--view-w));
-    width: calc(86 * var(--view-w));
+    max-width: calc(94 * var(--view-w));
+    width: calc(94 * var(--view-w));
+    padding: 10px 8px;
     text-align: center;
   }
 
   .poetry-to {
-    margin-bottom: 10px;
+    margin-bottom: 8px;
   }
 
   .poetry-lines {
-    font-size: clamp(20px, calc(5.4 * var(--view-w)), 25px);
-    line-height: 1.78;
-    letter-spacing: 0.08em;
+    font-size: clamp(14.5px, calc(4.35 * var(--view-w)), 21px);
+    line-height: 1.82;
+    letter-spacing: 0.03em;
   }
 
   .blessing-input,
@@ -1384,19 +1386,58 @@ a.tool-btn {
 
 @media (max-width: 820px) {
   .opening-greeting {
-    top: calc(clamp(12px, calc(3.0 * var(--view-h)), 32px) + var(--view-safe-top));
+    top: calc(clamp(4px, calc(1.2 * var(--view-h)), 14px) + var(--view-safe-top));
   }
 
   .opening-year {
-    font-size: clamp(44px, calc(12.0 * var(--view-w)), 62px);
+    font-size: clamp(38px, calc(10.5 * var(--view-w)), 54px);
     letter-spacing: 0.18em;
     padding-left: 0.18em;
   }
 
   .opening-wish {
-    font-size: clamp(28px, calc(8.0 * var(--view-w)), 42px);
+    font-size: clamp(24px, calc(7.0 * var(--view-w)), 36px);
     letter-spacing: 0.20em;
     padding-left: 0.20em;
+    margin-top: 1px;
+  }
+}
+
+body.landscape-rotated .opening-greeting {
+  top: calc(clamp(4px, calc(1.2 * var(--view-h)), 12px) + var(--view-safe-top));
+}
+
+body.landscape-rotated .opening-year {
+  font-size: clamp(28px, calc(9.2 * var(--view-h)), 42px);
+  letter-spacing: 0.18em;
+  padding-left: 0.18em;
+}
+
+body.landscape-rotated .opening-wish {
+  font-size: clamp(19px, calc(6.2 * var(--view-h)), 28px);
+  line-height: 1.1;
+  letter-spacing: 0.22em;
+  padding-left: 0.22em;
+  margin-top: 1px;
+}
+
+@media (max-height: 520px) {
+  .opening-greeting {
+    top: calc(clamp(4px, calc(1.2 * var(--view-h)), 12px) + var(--view-safe-top));
+  }
+
+  .opening-year {
+    font-size: clamp(28px, calc(9.2 * var(--view-h)), 42px);
+    letter-spacing: 0.18em;
+    padding-left: 0.18em;
+  }
+
+  .opening-wish {
+    font-size: clamp(19px, calc(6.2 * var(--view-h)), 28px);
+    line-height: 1.1;
+    letter-spacing: 0.22em;
+    padding-left: 0.22em;
+    margin-top: 1px;
   }
 }
 
